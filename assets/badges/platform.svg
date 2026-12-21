@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="24" viewBox="0 0 168 24" role="img" aria-label="Platform: Android · Web" font-family="-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif">
+<title>Platform: Android · Web</title>
+<style>
+  .bg { fill:#F7F9FC }
+  .vbg { fill:#E6F5F0 }
+  .bd { stroke:#E1E8F4 }
+  .lbl { fill:#52607A }
+  .val { fill:#268068 }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill:#171E2C }
+    .vbg { fill:#17352E }
+    .bd { stroke:#28344B }
+    .lbl { fill:#A9B6CE }
+    .val { fill:#5FD0B0 }
+  }
+</style>
+<defs>
+  <clipPath id="c"><rect x="0.5" y="0.5" width="167" height="23" rx="11.5"/></clipPath>
+</defs>
+<g clip-path="url(#c)">
+  <rect width="168" height="24" class="bg"/>
+  <rect x="70" y="0" width="98" height="24" class="vbg"/>
+</g>
+<rect x="0.5" y="0.5" width="167" height="23" rx="11.5" fill="none" class="bd" stroke-width="1"/>
+<text class="lbl" x="35.0" y="15.8" text-anchor="middle" font-size="11" font-weight="600">Platform</text>
+<text class="val" x="119.0" y="15.8" text-anchor="middle" font-size="11" font-weight="700">Android · Web</text>
+</svg>

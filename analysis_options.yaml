@@ -1,0 +1,34 @@
+# 此文件配置 Dart/Flutter 静态分析器与代码规范检查。
+# 运行 `flutter analyze` 或 `dart analyze lib test` 即可验证全仓是否满足规范。
+
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - web/**
+    - windows/**
+    - linux/**
+  errors:
+    # 将高危并发与资源泄漏规则提升为 warning，避免静默遗漏。
+    cancel_subscriptions: warning
+    close_sinks: warning
+    unawaited_futures: warning
+    throw_in_finally: warning
+
+linter:
+  rules:
+    # 并发、资源生命周期与防缺陷规则
+    cancel_subscriptions: true
+    close_sinks: true
+    unawaited_futures: true
+    avoid_type_to_string: true
+    literal_only_boolean_expressions: true
+    no_adjacent_strings_in_list: true
+    throw_in_finally: true
+    unnecessary_statements: true
+    # 代码整洁与性能优化规则
+    prefer_const_declarations: true
+    prefer_final_locals: true
+    use_named_constants: true
