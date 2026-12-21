@@ -1267,7 +1267,7 @@ class _EditorPageState extends State<_EditorPage> {
                     ),
                   ),
                   Transform.scale(
-                    scale: LiquidGlassScope.modernOf(context) ? 1 : .78,
+                    scale: LiquidGlassScope.of(context) ? 1 : .78,
                     alignment: Alignment.centerRight,
                     child: CommonSwitch(
                       value: _alsoCreateReverse,

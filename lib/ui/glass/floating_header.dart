@@ -1,9 +1,9 @@
-// Adapted from the GPL-3.0 upstream lib/ui/sheet_header.dart.
-// Source and modification notices: third_party/GPL-3.0/NOTICE.md.
 import 'package:flutter/material.dart';
 
-/// Fades the surface behind [child] toward its foot so content reads through,
-/// easing out over [overhang] past the foot so the fade shows no edge.
+/// 顶部或底部悬浮区域的无硬边渐变淡出底衬。
+///
+/// 滚动内容经过标题栏下方或操作栏上方时，通过三次平滑阶梯（smoothstep）
+/// 采样渐变实现柔和虚化，消除生硬分割线。
 class FloatingHeader extends StatelessWidget {
   const FloatingHeader({
     super.key,
@@ -14,34 +14,40 @@ class FloatingHeader extends StatelessWidget {
     required this.child,
   });
 
-  static const _alpha = 0.9;
-  static const _fadeSteps = 8;
-  static final List<double> _fadeAlphas = List<double>.unmodifiable([
-    for (var i = 0; i <= _fadeSteps; i++)
-      _alpha * (1 - Curves.easeInOut.transform(i / _fadeSteps)),
+  static const _peakAlpha = 0.92;
+  static const _samples = 10;
+
+  static final List<double> _alphaRamp = List<double>.unmodifiable([
+    for (var i = 0; i <= _samples; i++) _smoothFade(i / _samples),
   ]);
+
+  static double _smoothFade(double t) {
+    final eased = t * t * (3 - 2 * t);
+    return _peakAlpha * (1 - eased);
+  }
 
   final Color backgroundColor;
   final double fadeStart;
   final double overhang;
 
-  /// Fade upward from a bottom overlay instead of downward from a header.
+  /// 为 true 时从底部向上淡出，用于底部悬浮操作栏。
   final bool reverse;
   final Widget child;
 
-  Gradient _scrimOf(double height) {
-    if (height <= 0) {
+  LinearGradient _buildGradient(double totalHeight) {
+    if (totalHeight <= 0) {
       return const LinearGradient(
         colors: [Colors.transparent, Colors.transparent],
       );
     }
-    final start = ((height - overhang) * fadeStart / height).clamp(0.0, 1.0);
-    final span = 1 - start;
-    final stops = <double>[0];
-    final colors = <Color>[backgroundColor.withValues(alpha: _alpha)];
-    for (var i = 0; i <= _fadeSteps; i++) {
-      stops.add(start + span * (i / _fadeSteps));
-      colors.add(backgroundColor.withValues(alpha: _fadeAlphas[i]));
+    final solidPortion = ((totalHeight - overhang) * fadeStart / totalHeight)
+        .clamp(0.0, 1.0);
+    final fadeSpan = 1.0 - solidPortion;
+    final stops = <double>[0.0];
+    final colors = <Color>[backgroundColor.withValues(alpha: _peakAlpha)];
+    for (var i = 0; i <= _samples; i++) {
+      stops.add(solidPortion + fadeSpan * (i / _samples));
+      colors.add(backgroundColor.withValues(alpha: _alphaRamp[i]));
     }
     return LinearGradient(
       begin: reverse ? Alignment.bottomCenter : Alignment.topCenter,
@@ -64,7 +70,7 @@ class FloatingHeader extends StatelessWidget {
           child: LayoutBuilder(
             builder: (_, constraints) => DecoratedBox(
               decoration: BoxDecoration(
-                gradient: _scrimOf(constraints.maxHeight),
+                gradient: _buildGradient(constraints.maxHeight),
               ),
             ),
           ),

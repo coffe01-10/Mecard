@@ -4,7 +4,7 @@
 
 mecard is an offline-first Flutter flashcard app. `lib/main.dart` initializes the app; `lib/ui/` contains screens, themes, and shared controls. Several screen files are parts of `lib/ui/app.dart`, so preserve their library structure. `lib/data/app_store.dart` owns active persistence and study-session behavior, backed by Drift/SQLite. `lib/domain/` defines entities, `lib/algorithms/` implements FSRS-6 scheduling, and `lib/content/` handles card-syntax parsing and imports.
 
-Tests live in `test/`; import examples and documentation are in `examples/` and `docs/`. Platform integration lives in `android/`, `web/`, `windows/`, and `linux/`. Glass shaders are in `shaders/`; GPL-3.0 components and notices are in `lib/ui/glass/` and `third_party/GPL-3.0/`. Do not edit generated `build/` output.
+Tests live in `test/`; import examples and documentation are in `examples/` and `docs/`. Platform integration lives in `android/`, `web/`, `windows/`, and `linux/`. Liquid-glass UI components (built on MIT-licensed `liquid_glass_widgets` and original Flutter primitives) live in `lib/ui/glass/`, and third-party MIT/BSD notices live in `third_party/`. Do not edit generated `build/` output.
 
 ## Build, Test, and Development Commands
 

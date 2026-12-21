@@ -1,9 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as modern;
 
@@ -88,7 +86,7 @@ class GlassTextContextMenuItem {
 ///
 /// - 默认呈现紧凑悬浮胶囊，支持手指横向滑动切换并松手触发；
 /// - 按钮过多或窄屏/大字号放不下时，点击末尾箭头在原玻璃表面上展开为竖向菜单；
-/// - 严格跟随 `LiquidGlassScope`（经典液态玻璃 / 新版玻璃组件 / 关闭降级实体浮层）、
+/// - 严格跟随 `LiquidGlassScope`（MIT 液态玻璃 / 关闭降级实体浮层）、
 ///   `AppHapticsScope`（适度触感反馈）与系统/应用减少动态效果设置。
 class GlassTextContextMenu extends StatefulWidget {
   const GlassTextContextMenu({
@@ -823,7 +821,7 @@ class _GlassTextContextMenuState extends State<GlassTextContextMenu>
   }
 }
 
-/// 严格对齐 Mecard 主题与三种液态玻璃模式（经典着色器 / 新版组件 / 关闭实体浮层）的菜单表面。
+/// 严格对齐 Mecard 主题与液态玻璃开关（MIT 液态玻璃 / 关闭降级实体浮层）的菜单表面。
 class _TextContextMenuGlassSurface extends StatelessWidget {
   const _TextContextMenuGlassSurface({
     required this.radius,
@@ -869,120 +867,17 @@ class _TextContextMenuGlassSurface extends StatelessWidget {
       );
     }
 
-    if (LiquidGlassScope.modernOf(context)) {
-      final quality = LiquidGlassScope.modernQualityOf(context);
-      return modern.AdaptiveGlass(
-        shape: modern.LiquidRoundedSuperellipse(borderRadius: radius),
-        settings: LiquidGlassScope.menuStyleOf(context).modernSettings,
-        quality: quality == modern.GlassQuality.premium
-            ? modern.GlassQuality.premium
-            : modern.GlassQuality.minimal,
-        useOwnLayer: true,
-        child: content,
-      );
-    }
-
-    return _ClassicMenuGlass(
-      radius: radius,
-      style: LiquidGlassScope.menuStyleOf(context),
-      rim: LiquidGlassRim.menu(scheme),
-      shadows: menuShadows(scheme),
+    final quality = LiquidGlassScope.modernQualityOf(context);
+    return modern.AdaptiveGlass(
+      shape: modern.LiquidRoundedSuperellipse(borderRadius: radius),
+      settings: LiquidGlassScope.menuStyleOf(context).modernSettings
+          .copyWith(shadow: menuShadows(scheme)),
+      quality: quality == modern.GlassQuality.premium
+          ? modern.GlassQuality.premium
+          : modern.GlassQuality.minimal,
+      useOwnLayer: true,
       child: content,
     );
-  }
-}
-
-class _ClassicMenuGlass extends SingleChildRenderObjectWidget {
-  const _ClassicMenuGlass({
-    required this.radius,
-    required this.style,
-    required this.rim,
-    required this.shadows,
-    required super.child,
-  });
-
-  final double radius;
-  final LiquidGlassStyle style;
-  final LiquidGlassRim rim;
-  final List<BoxShadow> shadows;
-
-  @override
-  _RenderClassicMenuGlass createRenderObject(BuildContext context) =>
-      _RenderClassicMenuGlass(radius, style, rim, shadows);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderClassicMenuGlass renderObject,
-  ) {
-    renderObject
-      ..radius = radius
-      ..style = style
-      ..rim = rim
-      ..shadows = shadows;
-  }
-}
-
-class _RenderClassicMenuGlass extends RenderProxyBox {
-  _RenderClassicMenuGlass(this._radius, this._style, this._rim, this._shadows);
-
-  late final _pane = LiquidGlassPane(markNeedsPaint);
-
-  double _radius;
-  set radius(double value) {
-    if (value == _radius) return;
-    _radius = value;
-    markNeedsPaint();
-  }
-
-  LiquidGlassStyle _style;
-  set style(LiquidGlassStyle value) {
-    if (value == _style) return;
-    _style = value;
-    markNeedsPaint();
-  }
-
-  LiquidGlassRim _rim;
-  set rim(LiquidGlassRim value) {
-    if (value == _rim) return;
-    _rim = value;
-    markNeedsPaint();
-  }
-
-  List<BoxShadow> _shadows;
-  set shadows(List<BoxShadow> value) {
-    if (listEquals(value, _shadows)) return;
-    _shadows = value;
-    markNeedsPaint();
-  }
-
-  @override
-  bool get alwaysNeedsCompositing => true;
-
-  @override
-  void dispose() {
-    _pane.dispose();
-    super.dispose();
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (size.isEmpty) {
-      _pane.clear();
-      return;
-    }
-    final rect = offset & size;
-    final effectiveRadius = math.min(_radius, size.shortestSide / 2);
-    _pane.paint(
-      context,
-      rect,
-      shape: LiquidGlassCorners.circular(effectiveRadius),
-      style: _style,
-      shadows: _shadows,
-      rim: _rim,
-    );
-    _rim.paintLine(context.canvas, rect, effectiveRadius);
-    super.paint(context, offset);
   }
 }
 

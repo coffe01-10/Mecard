@@ -10,6 +10,8 @@ import 'package:mecard/domain/entities.dart';
 import 'package:mecard/domain/recall_grade.dart';
 import 'package:mecard/ui/app.dart';
 import 'package:mecard/ui/content_view.dart';
+import 'package:mecard/ui/glass/adaptive_controls.dart';
+import 'package:mecard/ui/glass/dialog.dart';
 import 'package:mecard/ui/image_mask_view.dart';
 
 import 'support/apkg_fixture.dart';
@@ -119,7 +121,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('光…'), findsOneWidget);
       expect(find.text('👩🏽‍🔬'), findsNothing);
-      await tap(tester, find.widgetWithText(ActionChip, '提示'));
+      await tap(tester, find.widgetWithText(AppChip, '提示'));
       expect(find.textContaining('光合作用'), findsOneWidget);
       expect(find.text('题后解析'), findsNothing);
 
@@ -135,10 +137,10 @@ void main() {
     {
       await addCard('type', '[Type#quantum|量子]\n---\n拼写解析');
       await openStudy(tester);
-      final input = find.byType(TextField);
-      final button = find.widgetWithText(ActionChip, '提示');
+      final input = find.byType(EditableText);
+      final button = find.widgetWithText(AppChip, '提示');
       await tester.enterText(input, 'u');
-      final controller = tester.widget<TextField>(input).controller!;
+      final controller = tester.widget<EditableText>(input).controller;
       await tap(tester, button);
       expect(find.text('q…·····'), findsOneWidget);
       expect(controller.text, 'u');
@@ -210,7 +212,7 @@ void main() {
       final originalContent = content(tester);
       final add = find.text('添加助记口诀');
       final edit = find.byTooltip('编辑助记口诀');
-      final show = find.widgetWithText(ActionChip, '查看助记口诀');
+      final show = find.widgetWithText(AppChip, '查看助记口诀');
 
       expect(add, findsNothing);
       await tap(tester, find.byTooltip('当前卡片操作'));
@@ -424,7 +426,7 @@ void main() {
       addTearDown(tester.view.resetViewInsets);
       await tester.pumpAndSettle();
 
-      final dialog = find.byType(AlertDialog);
+      final dialog = find.byType(GlassAlertDialog);
       final title = find.descendant(of: dialog, matching: find.text('助记口诀'));
       final input = find.descendant(
         of: dialog,
@@ -459,11 +461,11 @@ void main() {
       tester.view.physicalSize = size;
       tester.platformDispatcher.textScaleFactorTestValue = 1.6;
       await tester.pumpAndSettle();
-      await tap(tester, find.widgetWithText(ActionChip, '查看助记口诀'));
+      await tap(tester, find.widgetWithText(AppChip, '查看助记口诀'));
       await tester.ensureVisible(find.text(note));
       await tester.pumpAndSettle();
       expect(find.text(note).hitTestable(), findsOneWidget);
-      final hintChip = find.widgetWithText(ActionChip, '提示');
+      final hintChip = find.widgetWithText(AppChip, '提示');
       await tester.ensureVisible(hintChip);
       await tester.pumpAndSettle();
       expect(hintChip.hitTestable(), findsOneWidget);
@@ -484,7 +486,7 @@ void main() {
       await tap(tester, find.byTooltip('编辑助记口诀'));
       tester.view.viewInsets = const FakeViewPadding(bottom: 240);
       await tester.pumpAndSettle();
-      final dialog = find.byType(AlertDialog);
+      final dialog = find.byType(GlassAlertDialog);
       final input = find.descendant(
         of: dialog,
         matching: find.byType(TextFormField),

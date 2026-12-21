@@ -563,7 +563,7 @@ tags: [物理]
       await tester.pumpAndSettle();
       expect(find.text('选择 Markdown 文件（.md）'), findsNothing);
       await tester.ensureVisible(find.text('Markdown').first);
-      await tester.tap(find.text('Markdown'));
+      await tester.tap(find.text('Markdown').first);
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -588,7 +588,7 @@ tags: [物理]
       // 再次通过 Markdown 页签同步同一锚点卡片，验证 Diff 预览与修订按钮
       await tester.tap(find.text('导入'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Markdown'));
+      await tester.tap(find.text('Markdown').first);
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextField).first,

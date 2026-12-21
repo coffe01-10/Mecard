@@ -612,7 +612,7 @@ class _PhotoCropEditorPageState extends State<PhotoCropEditorPage> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _exporting = false);
-      if (LiquidGlassScope.modernOf(context)) {
+      if (LiquidGlassScope.of(context)) {
         showGlassNotice(
           context,
           '图片矫正处理失败，请重试或直接取消',

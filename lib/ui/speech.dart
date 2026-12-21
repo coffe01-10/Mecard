@@ -121,7 +121,7 @@ class CardMediaBar extends StatelessWidget {
       await store.savePreferences();
     } catch (_) {
       if (context.mounted) {
-        if (LiquidGlassScope.modernOf(context)) {
+        if (LiquidGlassScope.of(context)) {
           showGlassNotice(context, '语音设置未能保存，请重试');
           return;
         }

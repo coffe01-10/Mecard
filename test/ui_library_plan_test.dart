@@ -7,9 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mecard/data/app_store.dart';
 import 'package:mecard/domain/entities.dart';
 import 'package:mecard/ui/app.dart';
+import 'package:mecard/ui/glass/adaptive_controls.dart';
 import 'package:mecard/ui/glass/goo.dart';
 import 'package:mecard/ui/glass/liquid_glass.dart';
 import 'package:mecard/ui/glass/popup.dart';
+import 'package:mecard/ui/glass/upstream/glass_menu.dart' as upstream;
 
 import 'support/ui_test_harness.dart';
 
@@ -74,12 +76,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 260));
     expect(tester.getSize(progress), const Size(44, 44));
     expect(tester.getRect(find.byKey(const ValueKey('enroll-1'))), cardRect);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(AppProgress), findsOneWidget);
     expect(
-      find.ancestor(
-        of: find.byType(CircularProgressIndicator),
-        matching: progress,
-      ),
+      find.ancestor(of: find.byType(AppProgress), matching: progress),
       findsOneWidget,
     );
     await tester.tapAt(original.center);
@@ -90,7 +89,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
       expect(tester.getRect(find.byKey(const ValueKey('enroll-1'))), cardRect);
       expect(find.byKey(const ValueKey('enroll-success')), findsNothing);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(AppProgress), findsOneWidget);
     }
     observed.cardsGate!.complete();
     for (var i = 0; i < 20; i++) {
@@ -98,7 +97,7 @@ void main() {
     }
     expect(find.byKey(const ValueKey('enroll-success')), findsOneWidget);
     expect(tester.getSize(progress), const Size(44, 44));
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(AppProgress), findsNothing);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 130));
     expect(tester.getRect(progress).width, greaterThan(44));
@@ -172,7 +171,7 @@ void main() {
       findsOneWidget,
     );
     // 退场过渡中途立刻重新勾选卡片，应平滑反向回到选择态、复位批量按钮且不抛出异常。
-    await tester.tap(find.byType(Checkbox).first);
+    await tester.tap(find.byType(AppCheckbox).first);
     await tester.pumpAndSettle();
     expect(find.text('取消 1'), findsOneWidget);
     expect(find.byKey(const ValueKey('batch-success')), findsNothing);
@@ -317,17 +316,15 @@ void main() {
     expectVisibleCharacters(tagButton, 1);
     await tester.tap(tagButton);
     await tester.pump();
-    final menuRoute = ModalRoute.of(
-      tester.element(find.byType(CommonPopupMenu)),
-    )!;
-    expect(menuRoute.transitionDuration, greaterThan(Duration.zero));
-    expect(
-      menuRoute.transitionDuration,
-      lessThan(const Duration(milliseconds: 200)),
+    final popupHost = tester.widget<upstream.GlassMenu>(
+      find.ancestor(of: tagButton, matching: find.byType(upstream.GlassMenu)),
     );
+    expect(popupHost.controller?.isOpen, isTrue);
     await tester.pumpAndSettle();
+    expect(find.text(tag), findsNWidgets(2));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
+    expect(popupHost.controller?.isOpen, isFalse);
     expect(find.text(tag), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -400,7 +397,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byKey(const ValueKey('p2')),
-        matching: find.byType(Checkbox),
+        matching: find.byType(AppCheckbox),
       ),
     );
     await tester.pumpAndSettle();

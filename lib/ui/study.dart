@@ -99,7 +99,7 @@ Future<DateTime?> _pickRescheduleDate(
   );
   if (choice == null || !context.mounted) return null;
   if (choice == 'custom') {
-    final picked = LiquidGlassScope.modernOf(context)
+    final picked = LiquidGlassScope.of(context)
         ? await _pickGlassDate(
             context,
             initial: DateTime(now.year, now.month, now.day + 1),

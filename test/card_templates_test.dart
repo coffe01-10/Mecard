@@ -11,6 +11,7 @@ import 'package:mecard/data/app_store.dart';
 import 'package:mecard/domain/entities.dart';
 import 'package:mecard/ui/app.dart';
 import 'package:mecard/ui/content_view.dart';
+import 'package:mecard/ui/glass/adaptive_controls.dart';
 import 'package:mecard/ui/glass/dialog.dart';
 
 import 'support/ui_test_harness.dart';
@@ -212,11 +213,28 @@ void main() {
     of: find.byKey(const ValueKey('source-editor')),
     matching: find.byType(TextField),
   );
-  final tags = find.widgetWithText(TextField, '标签');
-  final search = find.widgetWithText(TextField, '搜索模板');
+  final tags = find.byWidgetPredicate(
+    (widget) =>
+        widget is AppFormField && widget.field.decoration?.labelText == '标签',
+  );
+  final search = find.byWidgetPredicate(
+    (widget) =>
+        widget is AppFormField && widget.field.decoration?.hintText == '搜索模板',
+  );
+
+  TextEditingController fieldController(WidgetTester tester, Finder finder) {
+    final widget = tester.widget(finder);
+    if (widget is TextField) return widget.controller!;
+    if (widget is AppFormField) return widget.field.controller!;
+    return tester
+        .widget<EditableText>(
+          find.descendant(of: finder, matching: find.byType(EditableText)),
+        )
+        .controller;
+  }
 
   String fieldText(WidgetTester tester, Finder finder) =>
-      tester.widget<TextField>(finder).controller!.text;
+      fieldController(tester, finder).text;
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
     await tester.tap(finder);
@@ -369,7 +387,7 @@ void main() {
       await tap(tester, find.byTooltip('卡片模板库'));
       await tester.enterText(search, vocabulary.name);
       await tester.pumpAndSettle();
-      final controller = tester.widget<TextField>(search).controller;
+      final controller = fieldController(tester, search);
       final animated = find.ancestor(
         of: search,
         matching: find.byType(AnimatedSize),
@@ -380,7 +398,7 @@ void main() {
         store.updatePreferences((prefs) => prefs.reduceMotion = reduceMotion);
         await tester.pumpAndSettle();
         expect(animated, reduceMotion ? findsNothing : findsOneWidget);
-        expect(tester.widget<TextField>(search).controller, same(controller));
+        expect(fieldController(tester, search), same(controller));
         expect(fieldText(tester, search), vocabulary.name);
         expect(find.widgetWithText(ListTile, vocabulary.name), findsOneWidget);
         expect(tester.takeException(), isNull);

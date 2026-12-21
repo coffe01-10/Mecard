@@ -243,7 +243,7 @@ void main() {
     expect(scratchpad().controller.hasStrokes, isFalse);
     expect(find.text('quartz', findRichText: true), findsNothing);
 
-    final input = find.widgetWithText(TextField, '英语单词');
+    final input = find.byType(EditableText);
     await tester.enterText(input, 'wrong');
     await tester.pumpAndSettle();
     expect(find.text('答题卡 2 / 5'), findsOneWidget);
@@ -269,7 +269,7 @@ void main() {
     await _tap(tester, find.text('取消'));
 
     await _tap(tester, find.text('下一题'));
-    expect(tester.widget<TextField>(input).controller!.text, 'wrong');
+    expect(tester.widget<EditableText>(input).controller.text, 'wrong');
     await _tap(tester, find.text('下一题'));
     expect(find.text('主观标准答案', findRichText: true), findsNothing);
     await _tap(tester, find.text('模糊').hitTestable());
@@ -330,7 +330,7 @@ void main() {
     await _tap(tester, find.text('错题重考'), scroll: true);
     expect(find.text('第 1 / 4 题'), findsOneWidget);
     expect(find.text('答题卡 0 / 4'), findsOneWidget);
-    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    expect(tester.widget<EditableText>(input).controller.text, isEmpty);
     expect(store.gradeCalls, 0);
     expect(await scheduling(), before);
   });

@@ -1,29 +1,36 @@
 part of 'app.dart';
 
-// Search motion adapted from FlClash v0.9.2. See third_party/GPL-3.0/NOTICE.md.
-/// 搜索框与关闭按钮共用液态轮廓，按压、拖动和分离都由共享表面绘制。
+/// 牌组页顶栏：右侧搜索按钮平滑展开为液态玻璃胶囊输入框，并与关闭按钮共享融合表面。
 class _LibraryToolbar extends StatefulWidget {
   const _LibraryToolbar({required this.actions, required this.onChanged});
+
   final Widget actions;
   final ValueChanged<String> onChanged;
+
   @override
   State<_LibraryToolbar> createState() => _LibraryToolbarState();
 }
 
 class _LibraryToolbarState extends State<_LibraryToolbar>
     with SingleTickerProviderStateMixin {
-  late final _motion = SearchMotion(this)
+  late final SearchMotion _motion = SearchMotion(this)
     ..addStatusListener((status) {
-      if (status != AnimationStatus.completed) return;
-      if (_open) {
+      if (status == AnimationStatus.completed && _open) {
         _focus.requestFocus();
-      } else if (_text.text.isNotEmpty) {
-        _text.clear();
+      } else if (status == AnimationStatus.dismissed && !_open) {
+        if (_text.text.isNotEmpty) _text.clear();
       }
     });
-  late final _actionsOpacity = _motion.drive((f) => f.actionsOpacity);
-  late final _fieldOpacity = _motion.drive((f) => f.fieldOpacity);
-  late final _flankOpacity = _motion.drive((f) => f.flankOpacity);
+  late final Animation<double> _actionsOpacity = _motion.drive(
+    (f) => f.actionsOpacity,
+  );
+  late final Animation<double> _fieldOpacity = _motion.drive(
+    (f) => f.fieldOpacity,
+  );
+  late final Animation<double> _cancelOpacity = _motion.drive(
+    (f) => f.cancelOpacity,
+  );
+
   final _focus = FocusNode();
   final _text = TextEditingController();
   final _actionsKey = GlobalKey();
@@ -36,23 +43,20 @@ class _LibraryToolbarState extends State<_LibraryToolbar>
     }
     if (_motion.isAnimating) _text.clear();
     setState(() => _open = true);
-    _move(open: true);
+    _animate(open: true);
   }
 
   void _close() {
     if (!_open) return;
     _focus.unfocus();
-    // Keep the outgoing text until it fades instead of flashing the placeholder.
-    if (!LiquidGlassScope.modernOf(context)) _text.clear();
     widget.onChanged('');
     setState(() => _open = false);
-    _move(open: false);
+    _animate(open: false);
   }
 
-  void _move({required bool open}) {
+  void _animate({required bool open}) {
     _motion.moveTo(
       open: open,
-      returns: SearchReturn.morph,
       reduceMotion: MediaQuery.disableAnimationsOf(context),
     );
   }
@@ -61,7 +65,7 @@ class _LibraryToolbarState extends State<_LibraryToolbar>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context) && _motion.isAnimating) {
-      _move(open: _open);
+      _animate(open: _open);
     }
   }
 
@@ -88,62 +92,27 @@ class _LibraryToolbarState extends State<_LibraryToolbar>
         final end = Rect.fromLTWH(
           0,
           (height - fieldHeight) / 2,
-          width - 56,
+          math.max(44.0, width - 56),
           fieldHeight,
         );
+        final cancelRest = Rect.fromLTWH(width - 44, (height - 44) / 2, 44, 44);
         final c = Theme.of(context).colorScheme;
-        final modernGlass = LiquidGlassScope.modernOf(context);
+        final glass = LiquidGlassScope.of(context);
+
         return AnimatedBuilder(
           animation: _motion.listenable,
           builder: (context, _) {
             final reduced = MediaQuery.disableAnimationsOf(context);
             final frame = _motion.frame;
-            final t = frame.fieldGrowth;
-            final rect = Rect.lerp(start, end, t)!;
-            // Match _BarSearch's growth: cancel peels out of the field,
-            // then both remain registered in the same GooSurface during drags.
-            Rect lifted(Rect value, double lift) {
-              final scale = 1 + lift * ElasticPress.growthOf(value.longestSide);
-              return Rect.fromCenter(
-                center: value.center,
-                width: value.width * scale,
-                height: value.height * scale,
-              );
-            }
-
+            final t = frame.fieldGrowth.clamp(0.0, 1.0);
             final active = _open || _motion.isAnimating;
-            final hideActions =
-                active && (!modernGlass || _open || frame.actionsOpacity < .5);
             final fieldRect = reduced && active
                 ? end
-                : lifted(rect, frame.glassLift + frame.fieldSwell);
-            final grown = reduced && active ? 1.0 : math.max(0.0, t);
-            final cancelRest = Rect.fromLTWH(
-              width - 44,
-              (height - 44) / 2,
-              44,
-              44,
-            );
-            final reach = 22 + (-12 - 22) * grown;
-            var cancelRect = reduced && active
-                ? cancelRest
-                : lifted(
-                    Rect.fromLTWH(
-                      fieldRect.right - reach,
-                      cancelRest.center.dy - 22 * grown,
-                      44 * grown,
-                      44 * grown,
-                    ),
-                    frame.glassLift,
-                  );
-            if (!reduced) {
-              cancelRect = Rect.fromCenter(
-                center: cancelRect.center,
-                width: cancelRect.width * frame.flankScale,
-                height: cancelRect.height * frame.flankScale,
-              );
-            }
-            final cancelScale = reduced && active ? 1.0 : cancelRect.width / 44;
+                : Rect.lerp(start, end, t)!;
+            final hideActions = active && (_open || frame.actionsOpacity < 0.5);
+            final cancelShiftX = reduced ? 0.0 : (1.0 - t) * -18.0;
+            final cancelScale = reduced ? 1.0 : frame.cancelScale;
+
             return LiquidGlassGroup(
               child: Stack(
                 clipBehavior: Clip.none,
@@ -163,7 +132,7 @@ class _LibraryToolbarState extends State<_LibraryToolbar>
                             fontSize: 28,
                             height: 1.15,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: -.5,
+                            letterSpacing: -0.5,
                             color:
                                 (DefaultTextStyle.of(context).style.color ??
                                         c.onSurface)
@@ -173,27 +142,23 @@ class _LibraryToolbarState extends State<_LibraryToolbar>
                       ),
                     ),
                   ),
-                  if (active || modernGlass)
-                    Positioned(
-                      right: 0,
-                      top: (height - 44) / 2,
-                      child: ExcludeSemantics(
-                        excluding: hideActions,
-                        child: IgnorePointer(
-                          ignoring: hideActions,
-                          child: Transform.scale(
-                            scale: 1 + frame.groupSwell * .08,
-                            child: _ToolbarFade(
-                              opacity: _actionsOpacity,
-                              child: KeyedSubtree(
-                                key: _actionsKey,
-                                child: widget.actions,
-                              ),
-                            ),
+                  Positioned(
+                    right: 0,
+                    top: (height - 44) / 2,
+                    child: ExcludeSemantics(
+                      excluding: hideActions,
+                      child: IgnorePointer(
+                        ignoring: hideActions,
+                        child: _ToolbarFade(
+                          opacity: _actionsOpacity,
+                          child: KeyedSubtree(
+                            key: _actionsKey,
+                            child: widget.actions,
                           ),
                         ),
                       ),
                     ),
+                  ),
                   if (active && reduced && frame.actionsOpacity > 0)
                     Positioned.fromRect(
                       rect: start,
@@ -222,22 +187,13 @@ class _LibraryToolbarState extends State<_LibraryToolbar>
                     child: TextFieldTapRegion(
                       child: GooSurface(
                         key: const ValueKey('search-goo-surface'),
-                        glass: LiquidGlassScope.of(context)
+                        glass: glass
                             ? LiquidGlassScope.controlStyleOf(context)
                             : null,
                         color: SurfaceLevel.floatingOf(c).colorOf(c),
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            if (!active && !modernGlass)
-                              Positioned(
-                                right: 0,
-                                top: (height - 44) / 2,
-                                child: KeyedSubtree(
-                                  key: _actionsKey,
-                                  child: widget.actions,
-                                ),
-                              ),
                             Positioned.fromRect(
                               rect: fieldRect,
                               child: _ToolbarFade(
@@ -366,7 +322,7 @@ class _LibraryToolbarState extends State<_LibraryToolbar>
                                                                       .onSurfaceVariant
                                                                       .withValues(
                                                                         alpha:
-                                                                            .16,
+                                                                            0.16,
                                                                       ),
                                                                   shape: BoxShape
                                                                       .circle,
@@ -406,14 +362,14 @@ class _LibraryToolbarState extends State<_LibraryToolbar>
                                                       MaterialTapTargetSize
                                                           .shrinkWrap,
                                                 ).merge(
-                                                  LiquidGlassScope.of(context)
+                                                  glass
                                                       ? ElasticPress.buttonStyle
                                                       : null,
                                                 ),
                                             onPressed: _activate,
                                             icon: Icon(
                                               Icons.search_rounded,
-                                              size: 24 - 4 * grown,
+                                              size: 24 - 4 * t,
                                               color: c.onSurface.withValues(
                                                 alpha: math.max(
                                                   frame.glyphOpacity,
@@ -433,36 +389,23 @@ class _LibraryToolbarState extends State<_LibraryToolbar>
                               Positioned.fromRect(
                                 rect: cancelRest,
                                 child: _ToolbarFade(
-                                  opacity: reduced
-                                      ? _flankOpacity
-                                      : kAlwaysCompleteAnimation,
-                                  child: Transform(
-                                    transform:
-                                        Matrix4.translationValues(
-                                          cancelRect.left - cancelRest.left,
-                                          cancelRect.top - cancelRest.top,
-                                          0,
-                                        )..scaleByDouble(
-                                          cancelScale,
-                                          cancelScale,
-                                          1,
-                                          1,
-                                        ),
-                                    child: _GlassToolbar(
-                                      children: [
-                                        IconButton(
-                                          tooltip: '关闭搜索',
-                                          onPressed: _close,
-                                          icon: Icon(
-                                            Icons.close_rounded,
-                                            color: reduced
-                                                ? null
-                                                : c.onSurface.withValues(
-                                                    alpha: frame.flankOpacity,
-                                                  ),
+                                  opacity: _cancelOpacity,
+                                  child: Transform.translate(
+                                    offset: Offset(cancelShiftX, 0),
+                                    child: Transform.scale(
+                                      scale: cancelScale,
+                                      child: _GlassToolbar(
+                                        children: [
+                                          IconButton(
+                                            tooltip: '关闭搜索',
+                                            onPressed: _close,
+                                            icon: Icon(
+                                              Icons.close_rounded,
+                                              color: c.onSurface,
+                                            ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -482,14 +425,15 @@ class _LibraryToolbarState extends State<_LibraryToolbar>
   );
 }
 
-/// A whole glass control fades through its material, so the backdrop never
-/// moves into a transparent save layer as the action group appears or leaves.
+/// 顶栏玻璃控件整体显隐过渡：开启玻璃时通过材质显隐避免额外离屏层隔离背景，关闭时平滑淡入淡出。
 class _ToolbarFade extends StatelessWidget {
   const _ToolbarFade({required this.opacity, required this.child});
+
   final Animation<double> opacity;
   final Widget child;
+
   @override
-  Widget build(BuildContext context) => LiquidGlassScope.modernOf(context)
+  Widget build(BuildContext context) => LiquidGlassScope.of(context)
       ? GlassReveal(animation: opacity, plain: true, child: child)
       : LiquidGlassFade(opacity: opacity, child: child);
 }

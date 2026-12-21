@@ -517,7 +517,7 @@ class _ExamPlanPageState extends State<_ExamPlanPage> {
     final initial = plan != null && !plan.targetDate.isBefore(first)
         ? plan.targetDate
         : now.add(const Duration(days: 7));
-    final date = LiquidGlassScope.modernOf(context)
+    final date = LiquidGlassScope.of(context)
         ? await _pickGlassDate(
             context,
             initial: initial,

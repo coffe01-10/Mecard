@@ -26,7 +26,6 @@ lib/
 | `android/` | Android 原生壳层：本地定时学习提醒（`StudyReminders.kt`）、桌面小组件（`StudyAppWidgetProvider.kt`）、AndroidKeyStore 凭据加密存储（`SecureCredentialStore.kt`）与自托管 APK 安装通道（`MainActivity.kt`）。 |
 | `web/` | 浏览器宿主配置、SQLite Wasm 与 Drift Worker 启动支撑。 |
 | `windows/`、`linux/` | Windows / Linux 桌面原生壳层（CMake 工程、窗口托管与系统密钥库集成）。 |
-| `shaders/liquid_glass.frag` | 经典液态玻璃折射与高光片段着色器。 |
 | `tool/` | 本地开发与发布工具：`preview.mjs`（构建后本地预览与 `/phone` 手机预览）、`build_android.ps1`、`package_release.ps1`（生成分架构 APK 与 `latest.json`）、图标与图表脚本。 |
 
 ---
@@ -68,9 +67,9 @@ lib/
 - **交互题型与媒体**：支持分组挖空 `[F#组号#答案]` / `{{c1::...}}`（含提示词与公式内挖空）、单选/多选 `[Choice#...# ... ]`、选项匹配 `[Match#...# ... ]`、**拼写输入题 `[Type#答案]`**（未揭晓提供输入框、揭晓自动执行字符级 LCS Diff 标红对比）、**图片遮挡 `[Mask#ID/...#...]`**（可视化编辑器 `image_mask_editor.dart` + 分组遮罩渲染 `image_mask_view.dart`）、本地图片、录音、TTS 朗读与双向卡片引用。
 - **悬浮草稿板**：`lib/ui/scratchpad.dart` 为学习与专项练习提供透明演算画板（快捷键 `D`），收起后恢复卡片滚动与手势，切卡自动清屏。
 
-### 双轨液态玻璃、触感与文本交互系统（`lib/ui/glass/`）
+### 液态玻璃、触感与文本交互系统（`lib/ui/glass/`）
 
-- **双轨玻璃管线**：同时支持经典着色器管线（`liquid_glass.dart` + `shaders/liquid_glass.frag`）与新版液态玻璃组件（`adaptive_controls.dart`，基于 `liquid_glass_widgets` 适配），用户可在外观设置中按档位关闭 / 标准 / 超高切换，并微调全局透明度与背景模糊度；切换时保持统一超椭圆圆角、视觉对齐与平滑过渡。
+- **纯 MIT 液态玻璃管线**：基于 MIT 许可的 `liquid_glass_widgets` 与原创 Flutter 组件实现（`liquid_glass.dart`、`adaptive_controls.dart` 等），用户可在外观设置中按档位关闭 / 标准 / 超高切换，并微调全局透明度与背景模糊度；开启时呈现液态玻璃材质，关闭时降级为干净的纯色圆角样式，切换全程保持统一超椭圆圆角、视觉对齐与平滑过渡。
 - **水桥融合与交互动效**：`goo.dart` 为悬浮工具栏、弹窗与胶囊操作组提供柔和黏滞融合；`motion.dart`、`search_motion.dart` 与 `navigation_dock.dart` 统一管理页面展开/收回动效，全面响应系统及应用内“减少动态效果”设置。
 - **全局分级触感反馈**：`haptics.dart`（`AppHaptics` / `AppHapticsScope`）提供 `selection`、`light`、`medium` 三档克制触感，并内置 24 ms 防叠震合并窗口，防止父子手势叠加双震。
 - **液态玻璃文本选择功能单**：`text_context_menu.dart`（`GlassTextContextMenu`）替代系统默认选词菜单，提供统一中文化与图标化的剪切/复制/粘贴/全选等快捷胶囊，支持横向滑动切换、窄屏或大字号自动原地展开竖向菜单，严格跟随主题、动态取色与玻璃材质设置。
@@ -107,8 +106,7 @@ lib/
 ## 6. 平台能力与开源许可边界
 
 - **Android 本地学习提醒与桌面小组件**：`StudyReminders.kt` 与 `StudyAppWidgetProvider.kt` 共用只读 SQLite 快照统计逻辑，按学习日切点计算待学张数并绘制近 7/30 天热力点阵，不依赖后台常驻服务或网络请求。
-- **应用与第三方许可**：Mecard 整体按 **GNU General Public License v3.0（GPL-3.0）** 开源，分发源码或完整二进制均须遵守 GPL-3.0 并保留上游原有版权、许可和修改声明，具体见：
+- **应用与第三方许可**：Mecard 整体按 **MIT License** 开源，分发源码或完整二进制时请保留原有版权、许可和第三方归属声明，具体见：
   - [LICENSE](LICENSE)（项目主许可）
-  - [third_party/GPL-3.0/NOTICE.md](third_party/GPL-3.0/NOTICE.md)（FlClash 液态玻璃组件衍生声明）
-  - [third_party/liquid_glass_widgets/LICENSE](third_party/liquid_glass_widgets/LICENSE) 与 [third_party/liquid_glass_widgets/THIRD_PARTY_NOTICES](third_party/liquid_glass_widgets/THIRD_PARTY_NOTICES)（新版液态玻璃组件许可与致谢）
+  - [third_party/liquid_glass_widgets/LICENSE](third_party/liquid_glass_widgets/LICENSE) 与 [third_party/liquid_glass_widgets/THIRD_PARTY_NOTICES](third_party/liquid_glass_widgets/THIRD_PARTY_NOTICES)（MIT 液态玻璃组件许可与致谢）
   - [third_party/py-fsrs/NOTICE.md](third_party/py-fsrs/NOTICE.md)（FSRS-6 算法实现参考声明）

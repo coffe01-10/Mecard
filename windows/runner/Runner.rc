@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "Mecard" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "mecard" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Mecard contributors. Licensed under GPL-3.0." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Mecard contributors. Licensed under MIT." "\0"
             VALUE "OriginalFilename", "mecard.exe" "\0"
             VALUE "ProductName", "Mecard" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

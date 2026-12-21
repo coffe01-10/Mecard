@@ -1,7 +1,4 @@
-// Adapted from GPL-3.0 upstream code. See third_party/GPL-3.0/NOTICE.md.
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as modern;
 
 import 'compat.dart';
@@ -10,51 +7,61 @@ import 'liquid_glass.dart';
 import 'motion.dart';
 import 'navigation_dock.dart';
 
-const _alertRadius = 34.0;
-const _alertDuration = Duration(milliseconds: 404);
-const _reducedAlertDuration = Duration(milliseconds: 160);
-final _alertSpring = SpringCurve(
+const _dialogCornerRadius = 32.0;
+const _modalDuration = Duration(milliseconds: 340);
+const _reducedModalDuration = Duration(milliseconds: 150);
+
+final _modalEnterCurve = SpringCurve(
   SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 275),
+    duration: const Duration(milliseconds: 260),
+    bounce: 0.08,
   ),
-  seconds: _alertDuration.inMicroseconds / Duration.microsecondsPerSecond,
+  seconds: _modalDuration.inMicroseconds / Duration.microsecondsPerSecond,
 );
 
+/// 弹出居中液态玻璃（或非玻璃纯色）模态对话框。
 Future<T?> showGlassDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool glassSurface = true,
 }) {
   final reduceMotion = context.reduceMotion;
+  final scheme = context.colorScheme;
   return Navigator.of(context, rootNavigator: true).push<T>(
     _GlassDialogRoute<T>(
       builder: builder,
       glassSurface: glassSurface,
       duration: context.motionDuration(
-        _alertDuration,
-        reduced: _reducedAlertDuration,
+        _modalDuration,
+        reduced: _reducedModalDuration,
       ),
       reduceMotion: reduceMotion,
-      barrierColor: context.colorScheme.scrim.withValues(
-        alpha: context.colorScheme.brightness == Brightness.dark ? .48 : .2,
+      barrierColor: scheme.scrim.withValues(
+        alpha: scheme.brightness == Brightness.dark ? 0.48 : 0.22,
       ),
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     ),
   );
 }
 
-/// FlClash 同源的底部悬浮液态玻璃面板：
-/// - 共享液态玻璃材质、高光折边、柔暗幕布与弹簧入场动效；
-/// - 内置高度变化平滑动画（增删表单项时整张玻璃面板柔和伸缩）；
-/// - 支持键盘弹出避让与顶部下拉手势关闭。
+/// 弹出底部悬浮液态玻璃面板。
+///
+/// - 开启液态玻璃且未开启减少动态效果时，直接复用纯 MIT 的 [modern.GlassModalSheet.show]；
+/// - 关闭液态玻璃或开启减少动态效果时，使用原创轻量底部浮层壳（含下拉关闭手势、键盘避让与高度平滑过渡）。
 Future<T?> showGlassSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
 }) {
-  if (LiquidGlassScope.modernOf(context) && !context.reduceMotion) {
-    final outerTheme = Theme.of(context);
-    final outerScheme = outerTheme.colorScheme;
-    final outerDark = outerScheme.brightness == Brightness.dark;
+  final reduceMotion = context.reduceMotion;
+  final outerScheme = context.colorScheme;
+  final outerDark = outerScheme.brightness == Brightness.dark;
+  final barrierColor = outerScheme.scrim.withValues(
+    alpha: outerDark ? 0.48 : 0.22,
+  );
+  final barrierLabel = MaterialLocalizations.of(context)
+      .modalBarrierDismissLabel;
+
+  if (LiquidGlassScope.of(context) && !reduceMotion) {
     final floatingSurface = SurfaceLevel.floatingOf(outerScheme)
         .colorOf(outerScheme);
     return modern.GlassModalSheet.show<T>(
@@ -64,10 +71,9 @@ Future<T?> showGlassSheet<T>({
         final scheme = theme.colorScheme;
         final dark = scheme.brightness == Brightness.dark;
         final sheetFill = dark
-            ? scheme.surfaceContainerHighest.withValues(alpha: .58)
-            : scheme.surface.withValues(alpha: .82);
-        // 必须使用默认 MaterialType.canvas（而非 transparency）并显式提供 textStyle，
-        // 否则脱离 Scaffold 的模态路由内未指定样式的文字会退化为红字黄双下划线调试样式。
+            ? scheme.surfaceContainerHighest.withValues(alpha: 0.58)
+            : scheme.surface.withValues(alpha: 0.82);
+        // 显式注入 Material textStyle 与 IconTheme，防止脱离 Scaffold 的模态路由内文字退化为调试样式。
         return Material(
           color: Colors.transparent,
           surfaceTintColor: Colors.transparent,
@@ -85,12 +91,14 @@ Future<T?> showGlassSheet<T>({
                   focusColor: Colors.transparent,
                 ),
               ),
-              child: Padding(
-                padding: EdgeInsets.only(
-                  top: 22,
-                  bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+              child: _AdaptiveSheetBody(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: 22,
+                    bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+                  ),
+                  child: builder(sheetContext),
                 ),
-                child: builder(sheetContext),
               ),
             ),
           ),
@@ -98,33 +106,63 @@ Future<T?> showGlassSheet<T>({
       },
       useRootNavigator: true,
       detents: const {modern.GlassSheetDetent.fitted},
-      topBorderRadius: _alertRadius,
-      bottomBorderRadius: _alertRadius,
+      topBorderRadius: _dialogCornerRadius,
+      bottomBorderRadius: _dialogCornerRadius,
       horizontalMargin: 12,
       bottomMargin: 12,
       dragIndicatorTopPadding: 10,
-      dragIndicatorColor: outerScheme.onSurfaceVariant.withValues(alpha: .32),
+      dragIndicatorColor: outerScheme.onSurfaceVariant.withValues(alpha: 0.32),
       expandedColor: floatingSurface,
       expandedDarkColor: floatingSurface,
-      barrierColor: outerScheme.scrim.withValues(alpha: outerDark ? .48 : .2),
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: barrierColor,
+      barrierLabel: barrierLabel,
       quality: LiquidGlassScope.modernQualityOf(context),
       settings: LiquidGlassScope.alertStyleOf(context).modernSettings,
     );
   }
-  final reduceMotion = context.reduceMotion;
+
   return Navigator.of(context, rootNavigator: true).push<T>(
     _GlassSheetRoute<T>(
       builder: builder,
       duration: context.motionDuration(
-        _alertDuration,
-        reduced: _reducedAlertDuration,
+        _modalDuration,
+        reduced: _reducedModalDuration,
       ),
       reduceMotion: reduceMotion,
-      barrierColor: context.colorScheme.scrim.withValues(
-        alpha: context.colorScheme.brightness == Brightness.dark ? .48 : .2,
+      barrierColor: barrierColor,
+      barrierLabel: barrierLabel,
+    ),
+  );
+}
+
+class _AnimatedScrimBarrier extends StatelessWidget {
+  const _AnimatedScrimBarrier({
+    required this.animation,
+    required this.color,
+    required this.dismissible,
+    required this.label,
+    required this.semanticsDismissible,
+  });
+
+  final Animation<double> animation;
+  final Color color;
+  final bool dismissible;
+  final String label;
+  final bool semanticsDismissible;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: animation,
+    builder: (_, child) => ColoredBox(
+      color: color.withValues(
+        alpha: (color.a * animation.value).clamp(0.0, 1.0),
       ),
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      child: child,
+    ),
+    child: ModalBarrier(
+      dismissible: dismissible,
+      semanticsLabel: label,
+      barrierSemanticsDismissible: semanticsDismissible,
     ),
   );
 }
@@ -141,6 +179,7 @@ class _GlassSheetRoute<T> extends PopupRoute<T> {
   final WidgetBuilder builder;
   final Duration duration;
   final bool reduceMotion;
+
   @override
   final Color barrierColor;
   @override
@@ -150,10 +189,10 @@ class _GlassSheetRoute<T> extends PopupRoute<T> {
   @override
   Duration get transitionDuration => duration;
 
-  late final _spring = CurvedAnimation(
+  late final CurvedAnimation _curved = CurvedAnimation(
     parent: animation!,
-    curve: reduceMotion ? Curves.easeOutCubic : _alertSpring,
-    reverseCurve: reduceMotion ? Curves.easeInCubic : _alertSpring.flipped,
+    curve: reduceMotion ? Curves.easeOutCubic : _modalEnterCurve,
+    reverseCurve: reduceMotion ? Curves.easeInCubic : Curves.easeInCubic,
   );
 
   @override
@@ -168,15 +207,12 @@ class _GlassSheetRoute<T> extends PopupRoute<T> {
   );
 
   @override
-  Widget buildModalBarrier() => LiquidGlassVeil(
-    color: _spring.drive(
-      ColorTween(begin: barrierColor.withValues(alpha: 0), end: barrierColor),
-    ),
-    child: ModalBarrier(
-      dismissible: barrierDismissible,
-      semanticsLabel: barrierLabel,
-      barrierSemanticsDismissible: semanticsDismissible,
-    ),
+  Widget buildModalBarrier() => _AnimatedScrimBarrier(
+    animation: _curved,
+    color: barrierColor,
+    dismissible: barrierDismissible,
+    label: barrierLabel,
+    semanticsDismissible: semanticsDismissible,
   );
 
   @override
@@ -185,83 +221,38 @@ class _GlassSheetRoute<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => _SheetTransition(
-    animation: _spring,
-    reduceMotion: reduceMotion,
-    child: child,
-  );
-
-  @override
-  void dispose() {
-    _spring.dispose();
-    super.dispose();
-  }
-}
-
-class _SheetTransition extends StatefulWidget {
-  const _SheetTransition({
-    required this.animation,
-    required this.reduceMotion,
-    required this.child,
-  });
-
-  final Animation<double> animation;
-  final bool reduceMotion;
-  final Widget child;
-
-  @override
-  State<_SheetTransition> createState() => _SheetTransitionState();
-}
-
-class _SheetTransitionState extends State<_SheetTransition> {
-  double? _heldScale;
-
-  double get _scale => widget.reduceMotion
-      ? 1.0
-      : (_heldScale ?? 0.94 + 0.06 * widget.animation.value);
-
-  @override
-  void initState() {
-    super.initState();
-    widget.animation.addStatusListener(_handleStatus);
-  }
-
-  @override
-  void dispose() {
-    widget.animation.removeStatusListener(_handleStatus);
-    super.dispose();
-  }
-
-  void _handleStatus(AnimationStatus status) {
-    _heldScale = status == AnimationStatus.reverse ? _scale : null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.reduceMotion) {
-      if (LiquidGlassScope.modernOf(context)) {
-        return GlassReveal(animation: widget.animation, child: widget.child);
+  ) {
+    if (reduceMotion) {
+      if (LiquidGlassScope.of(context)) {
+        return GlassReveal(animation: animation, child: child);
       }
-      return LiquidGlassFade(opacity: widget.animation, child: widget.child);
+      return LiquidGlassFade(opacity: _curved, child: child);
     }
     return LiquidGlassFade(
-      opacity: widget.animation,
+      opacity: _curved,
       child: AnimatedBuilder(
-        animation: widget.animation,
+        animation: _curved,
+        child: child,
         builder: (_, child) {
-          final dy = (1 - widget.animation.value) * 32.0;
+          final dy = (1 - _curved.value) * 28.0;
+          final scale = 0.96 + 0.04 * _curved.value;
           return Transform.translate(
             offset: Offset(0, dy),
             child: Transform.scale(
-              scale: _scale,
+              scale: scale,
               alignment: Alignment.bottomCenter,
               child: child,
             ),
           );
         },
-        child: widget.child,
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _curved.dispose();
+    super.dispose();
   }
 }
 
@@ -275,29 +266,28 @@ class _GlassSheetShell extends StatefulWidget {
 }
 
 class _GlassSheetShellState extends State<_GlassSheetShell> {
-  final _sheetBodyKey = GlobalKey();
   double _dragOffset = 0;
   bool _dragging = false;
-  bool _dismissThresholdArmed = false;
+  bool _armedDismiss = false;
 
   void _onDragUpdate(DragUpdateDetails details) {
     final next = _dragOffset + details.delta.dy;
-    final clamped = next < 0 ? next * .18 : next;
-    final armed = clamped > 72;
-    if (armed && !_dismissThresholdArmed) {
+    final damped = next < 0 ? next * 0.18 : next;
+    final armed = damped > 72;
+    if (armed && !_armedDismiss) {
       AppHaptics.selection(context);
     }
-    _dismissThresholdArmed = armed;
+    _armedDismiss = armed;
     setState(() {
       _dragging = true;
-      _dragOffset = clamped;
+      _dragOffset = damped;
     });
   }
 
   void _onDragEnd(DragEndDetails details) {
     final velocity = details.primaryVelocity ?? 0;
-    _dismissThresholdArmed = false;
-    if (_dragOffset > 72 || velocity > 650) {
+    _armedDismiss = false;
+    if (_dragOffset > 72 || velocity > 640) {
       Navigator.maybePop(context);
       return;
     }
@@ -309,21 +299,30 @@ class _GlassSheetShellState extends State<_GlassSheetShell> {
     }
   }
 
+  void _onDragCancel() {
+    _armedDismiss = false;
+    if (_dragOffset != 0 || _dragging) {
+      setState(() {
+        _dragging = false;
+        _dragOffset = 0;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final glass = LiquidGlassScope.of(context);
-    final scheme = context.colorScheme;
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final dark = scheme.brightness == Brightness.dark;
     final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
-    final sheetFill = glass
+    final fieldFill = glass
         ? (dark
-              ? scheme.surfaceContainerHighest.withValues(alpha: .58)
-              : scheme.surface.withValues(alpha: .78))
+              ? scheme.surfaceContainerHighest.withValues(alpha: 0.58)
+              : scheme.surface.withValues(alpha: 0.80))
         : (dark ? scheme.surfaceContainerHigh : scheme.surface);
 
-    final sheetBody = Column(
-      key: _sheetBodyKey,
+    final body = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -331,14 +330,7 @@ class _GlassSheetShellState extends State<_GlassSheetShell> {
           behavior: HitTestBehavior.opaque,
           onVerticalDragUpdate: _onDragUpdate,
           onVerticalDragEnd: _onDragEnd,
-          onVerticalDragCancel: () {
-            if (_dragOffset != 0 || _dragging) {
-              setState(() {
-                _dragging = false;
-                _dragOffset = 0;
-              });
-            }
-          },
+          onVerticalDragCancel: _onDragCancel,
           child: Padding(
             padding: const EdgeInsets.only(top: 10, bottom: 4),
             child: Center(
@@ -346,7 +338,7 @@ class _GlassSheetShellState extends State<_GlassSheetShell> {
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: scheme.onSurfaceVariant.withValues(alpha: .32),
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.32),
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
@@ -356,37 +348,29 @@ class _GlassSheetShellState extends State<_GlassSheetShell> {
         Flexible(child: widget.child),
       ],
     );
-    final sheetSizeDuration = context.motionDuration(
-      const Duration(milliseconds: 240),
-      reduced: Duration.zero,
-    );
 
     final surface = Material(
       color: glass
           ? Colors.transparent
           : SurfaceLevel.floatingOf(scheme).colorOf(scheme),
       surfaceTintColor: Colors.transparent,
+      textStyle: theme.textTheme.bodyMedium?.copyWith(
+        color: scheme.onSurface,
+        decoration: TextDecoration.none,
+      ),
       elevation: glass ? 0 : 8,
-      shadowColor: scheme.shadow.withValues(alpha: .16),
-      shape: AppShape.all(_alertRadius),
+      shadowColor: scheme.shadow.withValues(alpha: 0.16),
+      shape: AppShape.all(_dialogCornerRadius),
       clipBehavior: Clip.antiAlias,
       child: Theme(
         data: theme.copyWith(
           inputDecorationTheme: theme.inputDecorationTheme.copyWith(
-            fillColor: sheetFill,
+            fillColor: fieldFill,
             hoverColor: Colors.transparent,
             focusColor: Colors.transparent,
           ),
         ),
-        child: sheetSizeDuration == Duration.zero
-            ? sheetBody
-            : AnimatedSize(
-                duration: sheetSizeDuration,
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.bottomCenter,
-                clipBehavior: Clip.hardEdge,
-                child: sheetBody,
-              ),
+        child: _AdaptiveSheetBody(child: body),
       ),
     );
 
@@ -395,18 +379,17 @@ class _GlassSheetShellState extends State<_GlassSheetShell> {
       pullPastEdges: true,
       maxGrowth: 3,
       maxPull: 2.5,
-      panelOf: _surfaceRectIn,
-      child: LiquidGlassScope.modernOf(context)
-          ? LiquidGlass(
-              style: LiquidGlassScope.alertStyleOf(context),
-              borderRadius: BorderRadius.circular(_alertRadius),
-              child: surface,
-            )
-          : glass
-          ? _AlertGlass(
-              style: LiquidGlassScope.alertStyleOf(context),
-              rim: LiquidGlassRim.alert(scheme),
-              shadows: menuShadows(scheme),
+      child: glass
+          ? modern.AdaptiveGlass(
+              shape: const modern.LiquidRoundedSuperellipse(
+                borderRadius: _dialogCornerRadius,
+              ),
+              settings: LiquidGlassScope.alertStyleOf(context).modernSettings,
+              quality:
+                  LiquidGlassScope.modernQualityOf(context) ==
+                      modern.GlassQuality.premium
+                  ? modern.GlassQuality.premium
+                  : modern.GlassQuality.minimal,
               child: surface,
             )
           : surface,
@@ -430,18 +413,18 @@ class _GlassSheetShellState extends State<_GlassSheetShell> {
         child: Align(
           alignment: Alignment.bottomCenter,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+            padding: const EdgeInsets.all(12),
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: 540,
-                maxHeight: availableHeight * .9,
+                maxHeight: availableHeight * 0.9,
               ),
               child: TweenAnimationBuilder<double>(
                 tween: Tween<double>(end: _dragOffset),
                 duration: _dragging
                     ? Duration.zero
                     : context.motionDuration(
-                        const Duration(milliseconds: 220),
+                        const Duration(milliseconds: 200),
                         reduced: Duration.zero,
                       ),
                 curve: Curves.easeOutCubic,
@@ -471,6 +454,7 @@ class _GlassDialogRoute<T> extends PopupRoute<T> {
   final bool glassSurface;
   final Duration duration;
   final bool reduceMotion;
+
   @override
   final Color barrierColor;
   @override
@@ -480,10 +464,10 @@ class _GlassDialogRoute<T> extends PopupRoute<T> {
   @override
   Duration get transitionDuration => duration;
 
-  late final _spring = CurvedAnimation(
+  late final CurvedAnimation _curved = CurvedAnimation(
     parent: animation!,
-    curve: reduceMotion ? Curves.easeOutCubic : _alertSpring,
-    reverseCurve: reduceMotion ? Curves.easeInCubic : _alertSpring.flipped,
+    curve: reduceMotion ? Curves.easeOutCubic : _modalEnterCurve,
+    reverseCurve: Curves.easeInCubic,
   );
 
   @override
@@ -498,15 +482,12 @@ class _GlassDialogRoute<T> extends PopupRoute<T> {
   );
 
   @override
-  Widget buildModalBarrier() => LiquidGlassVeil(
-    color: _spring.drive(
-      ColorTween(begin: barrierColor.withValues(alpha: 0), end: barrierColor),
-    ),
-    child: ModalBarrier(
-      dismissible: barrierDismissible,
-      semanticsLabel: barrierLabel,
-      barrierSemanticsDismissible: semanticsDismissible,
-    ),
+  Widget buildModalBarrier() => _AnimatedScrimBarrier(
+    animation: _curved,
+    color: barrierColor,
+    dismissible: barrierDismissible,
+    label: barrierLabel,
+    semanticsDismissible: semanticsDismissible,
   );
 
   @override
@@ -516,71 +497,74 @@ class _GlassDialogRoute<T> extends PopupRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final modernGlass = glassSurface && LiquidGlassScope.modernOf(context);
+    final useGlassReveal = glassSurface && LiquidGlassScope.of(context);
     final scaled = reduceMotion
         ? child
-        : _AlertScale(animation: _spring, child: child);
-    if (modernGlass) {
-      // The backdrop follows material visibility; only geometry follows the spring.
+        : _DialogScaleHold(animation: _curved, child: child);
+    if (useGlassReveal) {
       return GlassReveal(animation: animation, child: scaled);
     }
-    return LiquidGlassFade(opacity: _spring, child: scaled);
+    return LiquidGlassFade(opacity: _curved, child: scaled);
   }
 
   @override
   void dispose() {
-    _spring.dispose();
+    _curved.dispose();
     super.dispose();
   }
 }
 
-class _AlertScale extends StatefulWidget {
-  const _AlertScale({required this.animation, required this.child});
+/// 入场轻微缩放到位；退场（含中途打断）锁定当前尺寸原位淡出，避免尺寸跳变。
+class _DialogScaleHold extends StatefulWidget {
+  const _DialogScaleHold({required this.animation, required this.child});
+
   final Animation<double> animation;
   final Widget child;
+
   @override
-  State<_AlertScale> createState() => _AlertScaleState();
+  State<_DialogScaleHold> createState() => _DialogScaleHoldState();
 }
 
-class _AlertScaleState extends State<_AlertScale> {
-  double? _heldScale;
-  double get _scale => _heldScale ?? 1.2 - .2 * widget.animation.value;
+class _DialogScaleHoldState extends State<_DialogScaleHold> {
+  double? _lockedScale;
 
-  @override
-  void didUpdateWidget(_AlertScale oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.animation != widget.animation) {
-      oldWidget.animation.removeStatusListener(_handleStatus);
-      widget.animation.addStatusListener(_handleStatus);
-    }
-  }
+  double get _currentScale =>
+      _lockedScale ?? (1.08 - 0.08 * widget.animation.value);
 
   @override
   void initState() {
     super.initState();
-    widget.animation.addStatusListener(_handleStatus);
+    widget.animation.addStatusListener(_onStatus);
+  }
+
+  @override
+  void didUpdateWidget(_DialogScaleHold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      oldWidget.animation.removeStatusListener(_onStatus);
+      widget.animation.addStatusListener(_onStatus);
+    }
   }
 
   @override
   void dispose() {
-    widget.animation.removeStatusListener(_handleStatus);
+    widget.animation.removeStatusListener(_onStatus);
     super.dispose();
   }
 
-  void _handleStatus(AnimationStatus status) {
-    // Dismissal fades at the current size, including during entry.
-    _heldScale = status == AnimationStatus.reverse ? _scale : null;
+  void _onStatus(AnimationStatus status) {
+    _lockedScale = status == AnimationStatus.reverse ? _currentScale : null;
   }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.animation,
-    builder: (_, child) => Transform.scale(scale: _scale, child: child),
     child: widget.child,
+    builder: (_, child) => Transform.scale(scale: _currentScale, child: child),
   );
 }
 
-/// Keeps Material's dialog layout while painting glass at its actual surface.
+/// 统一的液态玻璃 / 纯色超椭圆确认对话框。
 class GlassAlertDialog extends StatelessWidget {
   const GlassAlertDialog({
     super.key,
@@ -589,7 +573,9 @@ class GlassAlertDialog extends StatelessWidget {
     required this.actions,
     this.scrollable = false,
   });
-  final Widget title, content;
+
+  final Widget title;
+  final Widget content;
   final List<Widget> actions;
   final bool scrollable;
 
@@ -598,235 +584,161 @@ class GlassAlertDialog extends StatelessWidget {
     final glass = LiquidGlassScope.of(context);
     final scheme = context.colorScheme;
     final text = Theme.of(context).textTheme;
-    final dialog = AlertDialog(
-      scrollable: scrollable,
+    final titleStyle = text.titleLarge?.copyWith(
+      fontSize: 20,
+      fontWeight: FontWeight.w600,
+      color: scheme.onSurface,
+      decoration: TextDecoration.none,
+    );
+    final contentStyle = text.bodyMedium?.copyWith(
+      fontSize: 15,
+      height: 1.5,
+      color: scheme.onSurfaceVariant,
+      decoration: TextDecoration.none,
+    );
+
+    final bodyContent = scrollable && actions.isNotEmpty
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              content,
+              const SizedBox(height: 16),
+              if (actions.length == 1)
+                actions.first
+              else
+                OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  spacing: 8,
+                  overflowSpacing: 8,
+                  children: actions,
+                ),
+            ],
+          )
+        : content;
+
+    if (!glass) {
+      return AlertDialog(
+        scrollable: scrollable,
+        insetPadding: scrollable
+            ? const EdgeInsets.symmetric(horizontal: 40, vertical: 12)
+            : null,
+        backgroundColor: SurfaceLevel.floatingOf(scheme).colorOf(scheme),
+        surfaceTintColor: Colors.transparent,
+        shape: AppShape.all(_dialogCornerRadius),
+        titleTextStyle: titleStyle,
+        contentTextStyle: contentStyle,
+        titlePadding: const EdgeInsets.fromLTRB(28, 24, 28, 0),
+        contentPadding: const EdgeInsets.fromLTRB(28, 8, 28, 24),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        title: title,
+        content: bodyContent,
+        actions: scrollable ? null : actions,
+      );
+    }
+
+    final heading = Semantics(
+      header: true,
+      namesRoute: true,
+      child: DefaultTextStyle.merge(style: titleStyle, child: title),
+    );
+    final body = DefaultTextStyle.merge(
+      style: contentStyle,
+      child: bodyContent,
+    );
+
+    final panel = Dialog(
       insetPadding: scrollable
           ? const EdgeInsets.symmetric(horizontal: 40, vertical: 12)
           : null,
-      backgroundColor: glass
-          ? Colors.transparent
-          : SurfaceLevel.floatingOf(scheme).colorOf(scheme),
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
-      elevation: glass ? 0 : null,
-      shape: AppShape.all(_alertRadius),
-      titleTextStyle: text.titleLarge?.copyWith(
-        fontSize: 20,
-        fontWeight: FontWeight.w600,
-        color: scheme.onSurface,
-        decoration: TextDecoration.none,
-      ),
-      contentTextStyle: text.bodyMedium?.copyWith(
-        fontSize: 15,
-        height: 1.5,
-        color: scheme.onSurfaceVariant,
-        decoration: TextDecoration.none,
-      ),
-      titlePadding: const EdgeInsets.fromLTRB(30, 24, 30, 0),
-      contentPadding: const EdgeInsets.fromLTRB(30, 8, 30, 24),
-      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      title: title,
-      // AlertDialog 默认把按钮固定在滚动区外，横屏键盘会挤占输入区。
-      content: scrollable && actions.isNotEmpty
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                content,
-                const SizedBox(height: 16),
-                if (actions.length == 1)
-                  actions.first
-                else
-                  OverflowBar(
-                    alignment: MainAxisAlignment.end,
-                    overflowAlignment: OverflowBarAlignment.end,
-                    spacing: 8,
-                    overflowSpacing: 8,
-                    children: actions,
-                  ),
-              ],
-            )
-          : content,
-      actions: scrollable ? null : actions,
-    );
-    if (!glass) return dialog;
-    final Widget panel;
-    if (LiquidGlassScope.modernOf(context)) {
-      final heading = Semantics(
-        header: true,
-        namesRoute: true,
-        child: DefaultTextStyle.merge(
-          style: dialog.titleTextStyle,
-          child: title,
+      elevation: 0,
+      shape: AppShape.all(_dialogCornerRadius),
+      constraints: const BoxConstraints(minWidth: 280, maxWidth: 560),
+      child: modern.AdaptiveGlass(
+        shape: const modern.LiquidRoundedSuperellipse(
+          borderRadius: _dialogCornerRadius,
         ),
-      );
-      final body = DefaultTextStyle.merge(
-        style: dialog.contentTextStyle,
-        child: dialog.content!,
-      );
-      panel = Dialog(
-        insetPadding: dialog.insetPadding,
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        shape: dialog.shape,
-        constraints: const BoxConstraints(minWidth: 280, maxWidth: 560),
-        child: modern.AdaptiveGlass(
-          shape: const modern.LiquidRoundedSuperellipse(
-            borderRadius: _alertRadius,
-          ),
-          settings: LiquidGlassScope.alertStyleOf(context).modernSettings,
-          // The lightweight shader starts with a flat tint on cold load. For
-          // frosted dialogs the built-in blur can paint from the first frame.
-          quality:
-              LiquidGlassScope.modernQualityOf(context) ==
-                  modern.GlassQuality.premium
-              ? modern.GlassQuality.premium
-              : modern.GlassQuality.minimal,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (scrollable)
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [heading, const SizedBox(height: 8), body],
+        settings: LiquidGlassScope.alertStyleOf(context).modernSettings
+            .copyWith(shadow: menuShadows(scheme)),
+        // 弹窗首帧即需呈现完整磨砂模糊：Impeller 下用 premium，Skia/Web 下用 minimal 避免冷启动首帧扁平闪烁。
+        quality:
+            LiquidGlassScope.modernQualityOf(context) ==
+                modern.GlassQuality.premium
+            ? modern.GlassQuality.premium
+            : modern.GlassQuality.minimal,
+        child: scrollable
+            ? SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [heading, const SizedBox(height: 8), body],
+                ),
+              )
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    heading,
+                    const SizedBox(height: 8),
+                    Flexible(child: body),
+                    if (actions.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      OverflowBar(
+                        alignment: MainAxisAlignment.end,
+                        spacing: 8,
+                        overflowSpacing: 8,
+                        children: actions,
                       ),
-                    ),
-                  )
-                else ...[
-                  heading,
-                  const SizedBox(height: 8),
-                  Flexible(child: body),
-                  if (actions.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    OverflowBar(
-                      alignment: MainAxisAlignment.end,
-                      spacing: 8,
-                      overflowSpacing: 8,
-                      children: actions,
-                    ),
+                    ],
                   ],
-                ],
-              ],
-            ),
-          ),
-        ),
-      );
-    } else {
-      panel = _AlertGlass(
-        style: LiquidGlassScope.alertStyleOf(context),
-        rim: LiquidGlassRim.alert(scheme),
-        shadows: menuShadows(scheme),
-        child: dialog,
-      );
-    }
+                ),
+              ),
+      ),
+    );
+
     return ElasticPress(
       enabled: !MediaQuery.disableAnimationsOf(context),
       pullPastEdges: true,
       maxGrowth: 4,
       maxPull: 3,
-      panelOf: _surfaceRectIn,
       child: panel,
     );
   }
 }
 
-RenderPhysicalShape? _surfaceIn(RenderObject node) {
-  if (node is RenderPhysicalShape) return node;
-  RenderPhysicalShape? surface;
-  node.visitChildren((child) => surface ??= _surfaceIn(child));
-  return surface;
+/// 底部抽屉高度平滑伸缩包装：在动态切换「减少动态效果」时通过 [GlobalKey] 保留子树状态。
+class _AdaptiveSheetBody extends StatefulWidget {
+  const _AdaptiveSheetBody({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_AdaptiveSheetBody> createState() => _AdaptiveSheetBodyState();
 }
 
-Rect _surfaceRectIn(RenderBox box) {
-  final surface = _surfaceIn(box);
-  if (surface == null) return Offset.zero & box.size;
-  return MatrixUtils.transformRect(
-    surface.getTransformTo(box),
-    Offset.zero & surface.size,
-  );
-}
-
-class _AlertGlass extends SingleChildRenderObjectWidget {
-  const _AlertGlass({
-    required this.style,
-    required this.rim,
-    required this.shadows,
-    required super.child,
-  });
-  final LiquidGlassStyle style;
-  final LiquidGlassRim rim;
-  final List<BoxShadow> shadows;
-  @override
-  _RenderAlertGlass createRenderObject(BuildContext context) =>
-      _RenderAlertGlass(style, rim, shadows);
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderAlertGlass renderObject,
-  ) {
-    renderObject
-      ..style = style
-      ..rim = rim
-      ..shadows = shadows;
-  }
-}
-
-class _RenderAlertGlass extends RenderProxyBox {
-  _RenderAlertGlass(this._style, this._rim, this._shadows);
-  late final _pane = LiquidGlassPane(markNeedsPaint);
-  LiquidGlassStyle _style;
-  set style(LiquidGlassStyle value) {
-    if (value == _style) return;
-    _style = value;
-    markNeedsPaint();
-  }
-
-  LiquidGlassRim _rim;
-  set rim(LiquidGlassRim value) {
-    if (value == _rim) return;
-    _rim = value;
-    markNeedsPaint();
-  }
-
-  List<BoxShadow> _shadows;
-  set shadows(List<BoxShadow> value) {
-    if (listEquals(value, _shadows)) return;
-    _shadows = value;
-    markNeedsPaint();
-  }
+class _AdaptiveSheetBodyState extends State<_AdaptiveSheetBody> {
+  final _contentKey = GlobalKey();
 
   @override
-  bool get alwaysNeedsCompositing => true;
-  @override
-  void dispose() {
-    _pane.dispose();
-    super.dispose();
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (_surfaceIn(this) == null) {
-      _pane.clear();
-    } else {
-      final rect = _surfaceRectIn(this).shift(offset);
-      _pane.paint(
-        context,
-        rect,
-        shape: LiquidGlassCorners.circular(_alertRadius),
-        style: _style,
-        shadows: _shadows,
-        hold: rect.inflate(7),
-        steadyFrost: true,
-        rim: _rim,
-      );
-      _rim.paintLine(context.canvas, rect, _alertRadius);
-    }
-    super.paint(context, offset);
+  Widget build(BuildContext context) {
+    final sizeDuration = context.motionDuration(
+      const Duration(milliseconds: 220),
+      reduced: Duration.zero,
+    );
+    final keyedChild = KeyedSubtree(key: _contentKey, child: widget.child);
+    if (sizeDuration == Duration.zero) return keyedChild;
+    return AnimatedSize(
+      duration: sizeDuration,
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.bottomCenter,
+      clipBehavior: Clip.hardEdge,
+      child: keyedChild,
+    );
   }
 }

@@ -80,8 +80,8 @@ class _AppSliderState extends State<AppSlider> {
 
   @override
   Widget build(BuildContext context) {
-    final isModern = LiquidGlassScope.modernOf(context);
-    final control = isModern
+    final glass = LiquidGlassScope.of(context);
+    final control = glass
         ? modern.GlassSlider(
             key: const ValueKey('modern-slider'),
             value: widget.value,
@@ -97,6 +97,9 @@ class _AppSliderState extends State<AppSlider> {
             activeColor: Theme.of(context).colorScheme.primary,
             trackHeight: widget.compact ? 4.0 : 6.0,
             thumbRadius: widget.compact ? 11.5 : 15.0,
+            interactionBehavior: context.reduceMotion
+                ? modern.GlassInteractionBehavior.none
+                : modern.GlassInteractionBehavior.full,
             quality: LiquidGlassScope.modernQualityOf(context),
           )
         : Slider(
@@ -201,7 +204,7 @@ class _AppCheckboxState extends State<AppCheckbox>
 
   @override
   Widget build(BuildContext context) {
-    if (!LiquidGlassScope.modernOf(context)) {
+    if (!LiquidGlassScope.of(context)) {
       return Checkbox(value: widget.value, onChanged: widget.onChanged);
     }
     final scheme = Theme.of(context).colorScheme;
@@ -411,7 +414,7 @@ class AppCheckboxListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!LiquidGlassScope.modernOf(context)) {
+    if (!LiquidGlassScope.of(context)) {
       return CheckboxListTile(
         value: value,
         onChanged: onChanged,
@@ -509,7 +512,7 @@ class _AppDisclosureTileState extends State<AppDisclosureTile>
 
   @override
   Widget build(BuildContext context) {
-    if (!LiquidGlassScope.modernOf(context)) {
+    if (!LiquidGlassScope.of(context)) {
       return ExpansionTile(
         key: widget.key,
         shape: const Border(),
@@ -654,7 +657,7 @@ class AppProgress extends StatelessWidget {
   final ProgressIndicator indicator;
   @override
   Widget build(BuildContext context) {
-    if (!LiquidGlassScope.modernOf(context)) return indicator;
+    if (!LiquidGlassScope.of(context)) return indicator;
     final quality = LiquidGlassScope.modernQualityOf(context);
     if (indicator case final LinearProgressIndicator line) {
       final bar = modern.GlassProgressIndicator.linear(
@@ -835,7 +838,7 @@ class _AppFormFieldState extends State<AppFormField>
   @override
   Widget build(BuildContext context) {
     final field = widget.field;
-    if (!LiquidGlassScope.modernOf(context)) return field;
+    if (!LiquidGlassScope.of(context)) return field;
 
     final decoration = field.decoration;
     final label = decoration?.labelText;
@@ -1131,7 +1134,7 @@ class _AppChipState extends State<AppChip> {
 
   @override
   Widget build(BuildContext context) {
-    if (!LiquidGlassScope.modernOf(context)) return widget.fallback;
+    if (!LiquidGlassScope.of(context)) return widget.fallback;
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
     final inSolidGroup =

@@ -358,7 +358,7 @@ class _SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final shape = RoundedSuperellipseBorder(borderRadius: radius);
-    if (LiquidGlassScope.modernOf(context)) {
+    if (LiquidGlassScope.of(context)) {
       return Stack(
         children: [
           modern.GlassListTile(
@@ -439,9 +439,8 @@ class _SettingsTile extends StatelessWidget {
   }
 }
 
-/// 行矩形展开到整页。沿用 GPL-3.0 上游 `_OpenContainerRoute` 的节奏：300ms，
-/// fastOutSlowIn；打开页在进入的 0.2-0.4 淡入，返回时在 0.8-0.6 淡出。
-/// 连续点另一行时，旧路由反向收起和新路由正向展开同时进行。
+/// 行矩形原地展开到整页的容器转场路由：300ms fastOutSlowIn，
+/// 打开页与原入口平滑交叉淡换；连续点击另一行时支持旧路由收回与新路由展开并行衔接。
 class _RowExpandRoute extends PageRoute<void> {
   _RowExpandRoute({
     required this.source,
@@ -494,8 +493,7 @@ class _RowExpandRoute extends PageRoute<void> {
     _snapshot.allowSnapshotting = moving;
   }
 
-  /// 上一段动画的方向。中途被反向打断时，曲线要沿用打断前的方向，
-  /// 沿用上游 `_transitionWasInterrupted`：只有完整走完再折返才换曲线。
+  /// 记录上一段动画方向：中途被反向打断时维持原方向曲线，仅在完整到达终点后折返才切反向曲线。
   AnimationStatus? _lastStatus;
   AnimationStatus? _currentStatus;
 

@@ -179,7 +179,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('问题 b'), findsOneWidget);
       expect(scratchpad.strokeCount, 0);
-      await tester.enterText(find.byType(TextField), 'd 2');
+      await tester.enterText(find.byType(EditableText), 'd 2');
       for (final key in [
         LogicalKeyboardKey.keyD,
         LogicalKeyboardKey.space,
@@ -189,7 +189,7 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(canvas, findsNothing);
-      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byType(EditableText), findsOneWidget);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(find.text('答案 b'), findsOneWidget);

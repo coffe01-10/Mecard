@@ -547,8 +547,10 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
           // _buildMorphingOverlay unmounts at !state.isPlatterActive.
           triggerProgress = state.isPlatterActive ? 0.0 : 1.0;
         } else {
+          // 在 Skia / Web 等非 Impeller 路径下，令触发按钮与收回菜单面板严格互补交叉淡换，
+          // 避免两层玻璃与阴影在同一像素叠加闪白。
           triggerProgress = state.isPlatterActive
-              ? ((0.38 - clampedValue) / 0.32).clamp(0.0, 1.0)
+              ? (1.0 - state.platterOpacity).clamp(0.0, 1.0)
               : 1.0;
         }
 
@@ -601,28 +603,21 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
             : impactScale * widthScale;
         final double triggerScaleY = impactScale;
 
-        // Omit Opacity when fully opaque (idle) so menu triggers inside
-        // GlassAppBar/GlassToolbar stay inside an enclosing GlassBackdropGroup
-        // (RenderOpacity at any alpha — even 1.0 — acts as a render-pass
-        // isolation boundary in GlassBackdropGroupBoundary). Keeping
-        // _triggerChildKey on the trigger preserves its Element/State and
-        // geometry caches across open/close reparenting.
+        // 使用 GlassControlledOpacity 保持节点深度在 0.0 ↔ 1.0 间恒定：
+        // 静止态（1.0）与隐藏态（0.0）均不创建离屏合成层，同时避免展开/收回途中 reparent 闪烁。
         final outer = GlassMaterializeScope.maybeOf(context);
-        Widget triggerWidget = KeyedSubtree(
-          key: _triggerChildKey,
-          child: GlassMaterializeScope(
-            glassProgress: glassScopeFactor * (outer?.glassProgress ?? 1.0),
-            contentOpacity: scopeFactor * (outer?.contentOpacity ?? 1.0),
-            contentSigma: outer?.contentSigma ?? 0.0,
-            child: IgnorePointer(ignoring: isMenuBlocking, child: child),
+        final Widget triggerWidget = GlassControlledOpacity(
+          opacity: triggerLayerOpacity,
+          child: KeyedSubtree(
+            key: _triggerChildKey,
+            child: GlassMaterializeScope(
+              glassProgress: glassScopeFactor * (outer?.glassProgress ?? 1.0),
+              contentOpacity: scopeFactor * (outer?.contentOpacity ?? 1.0),
+              contentSigma: outer?.contentSigma ?? 0.0,
+              child: IgnorePointer(ignoring: isMenuBlocking, child: child),
+            ),
           ),
         );
-        if (triggerLayerOpacity < 0.999) {
-          triggerWidget = Opacity(
-            opacity: triggerLayerOpacity,
-            child: triggerWidget,
-          );
-        }
 
         return OverlayPortal(
           controller: _overlayController,

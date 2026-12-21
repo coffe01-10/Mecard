@@ -1111,7 +1111,6 @@ class Preferences {
     this.defaultReviewLimit,
     this.liquidGlass = 'ultra',
     this.floatingNavigation = true,
-    this.useModernGlass = false,
     this.tabAnimation = 'slide',
     this.reduceMotion = false,
     this.pureBlack = false,
@@ -1171,7 +1170,6 @@ class Preferences {
   String speechLanguage;
   double speechRate;
   String audioAutoplay;
-  bool useModernGlass;
   String liquidGlass, tabAnimation, colorStyle, fontFamily;
   bool floatingNavigation, pureBlack;
   bool reduceMotion;
@@ -1227,7 +1225,6 @@ class Preferences {
     'audioAutoplay': audioAutoplay,
     'defaultLimit': defaultLimit,
     'defaultReviewLimit': defaultReviewLimit,
-    'useModernGlass': useModernGlass,
     'liquidGlass': liquidGlass,
     'floatingNavigation': floatingNavigation,
     'tabAnimation': tabAnimation,
@@ -1284,7 +1281,6 @@ class Preferences {
     audioAutoplay: j['audioAutoplay'] ?? 'off',
     defaultLimit: j['defaultLimit'] ?? 20,
     defaultReviewLimit: j['defaultReviewLimit'],
-    useModernGlass: j['useModernGlass'] == true,
     liquidGlass: j['liquidGlass'] ?? 'ultra',
     floatingNavigation: j['floatingNavigation'] ?? true,
     tabAnimation: j['tabAnimation'] ?? 'slide',

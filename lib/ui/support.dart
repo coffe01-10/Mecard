@@ -89,7 +89,7 @@ class _AboutPage extends StatelessWidget {
                         foreground: colors.onPrimary,
                       ),
                       _AboutPill(
-                        label: 'GPL-3.0',
+                        label: 'MIT',
                         background: colors.brightness == Brightness.dark
                             ? colors.surfaceContainerHigh
                             : colors.surfaceContainerLowest,
@@ -1067,7 +1067,7 @@ class _PoliciesPage extends StatelessWidget {
                     ),
                     (
                       '开源许可与第三方归属',
-                      'Mecard 整体按 GNU General Public License v3.0（GPL-3.0）开源，并遵守所有第三方开源组件的版权与许可条款（包括上游 GPL-3.0 组件、MIT 许可的 py-fsrs 与 liquid_glass_widgets 等）。完整协议原文与第三方声明均可在“关于 → 开源许可”中查看。',
+                      'Mecard 整体按 MIT License 开源，并遵守所有第三方开源组件的版权与许可条款（包括 MIT 许可的 py-fsrs 与 liquid_glass_widgets 等）。完整协议原文与第三方声明均可在“关于 → 开源许可”中查看。',
                     ),
                   ],
                 ),

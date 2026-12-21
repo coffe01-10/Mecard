@@ -202,23 +202,12 @@ class _GlassSurface extends StatelessWidget {
             borderRadius: BorderRadius.all(Radius.circular(28)),
           );
     final glass = LiquidGlassScope.of(context);
-    // 共享搜索/菜单表面统一接管底色与液态融合轮廓；
-    // 保持面板位于 ElasticPress 内部，让 GooSurface 跟随按压拖动。
-    // Modern controls paint the tint and the press highlight in one glass pane.
-    if (pill && GooSurface.of(context) && !LiquidGlassScope.modernOf(context)) {
-      final overlayColor = tintColor == null
-          ? Colors.transparent
-          : glass
-          ? tintColor!.withValues(
-              alpha: LiquidGlassScope.tintedControlStyleOf(
-                context,
-                tintColor!,
-              ).tint.a,
-            )
-          : tintColor!;
+    // 位于共享融合表面内且无独立染色时直接交给 GooPane 参与相邻胶囊融合。
+    if (pill && GooSurface.of(context) && tintColor == null) {
       return GooPane(
+        pressed: pressed,
         child: Material(
-          color: overlayColor,
+          color: Colors.transparent,
           shape: shape,
           clipBehavior: Clip.antiAlias,
           child: child,
@@ -256,8 +245,7 @@ class _GlassSurface extends StatelessWidget {
   }
 }
 
-/// 同行相邻液态玻璃胶囊的统一相容表面：按压拖近时产生液态水桥融合。
-/// 超过底层着色器单组 6 枚胶囊上限时自动回退到 LiquidGlassGroup。
+/// 同行相邻液态玻璃胶囊的统一融合表面，在支持的渲染管线下自动启用胶囊融合。
 class _GlassGooSurface extends StatelessWidget {
   const _GlassGooSurface({required this.child, this.enabled = true});
   final Widget child;
@@ -441,7 +429,7 @@ class _HorizontalGlassScrollState extends State<_HorizontalGlassScroll> {
   }
 }
 
-/// GPL-3.0 上游 TonalButtonGroup 的按压结构：整块玻璃共用一个弹性变换。
+/// 组合控件按压外壳：整块液态玻璃共用一次轻弹形变。
 class _GlassGroup extends StatefulWidget {
   const _GlassGroup({
     required this.child,
@@ -751,7 +739,7 @@ class _FilterPill extends StatelessWidget {
       onPressed: onPressed,
       child: child,
     );
-    if (!LiquidGlassScope.modernOf(context)) {
+    if (!LiquidGlassScope.of(context)) {
       return _GlassGroup(
         pill: true,
         tintColor: highlighted ? colors.primaryContainer : null,
@@ -765,7 +753,7 @@ class _FilterPill extends StatelessWidget {
       child: button,
       builder: (context, selection, child) => _GlassGroup(
         pill: true,
-        tintColor: colors.primaryContainer,
+        tintColor: selection > 0 ? colors.primaryContainer : null,
         tintStrength: selection,
         child: child!,
       ),
@@ -827,7 +815,7 @@ class _GlassChoice extends StatelessWidget {
             AppHaptics.selection(context);
             onPressed!();
           };
-    if (filter && LiquidGlassScope.modernOf(context)) {
+    if (filter && LiquidGlassScope.of(context)) {
       return Semantics(
         selected: selected,
         child: _FilterPill(
@@ -852,7 +840,7 @@ class _GlassChoice extends StatelessWidget {
       onPressed: handlePress,
       child: contents,
     );
-    if (!LiquidGlassScope.modernOf(context)) {
+    if (!glass) {
       return Semantics(
         selected: selected,
         child: _GlassGroup(pill: true, tintColor: selectedTint, child: button),
@@ -867,7 +855,7 @@ class _GlassChoice extends StatelessWidget {
         child: button,
         builder: (context, selection, child) => _GlassGroup(
           pill: true,
-          tintColor: c.primary,
+          tintColor: selection > 0 ? c.primary : null,
           tintStrength: selection,
           child: child!,
         ),
@@ -1183,7 +1171,7 @@ class _GlassSegments<T> extends StatelessWidget {
   );
 }
 
-/// 参照 FlClash 的 SearchField：完整胶囊形态、44 dp 基准高度、弹性按压与液态玻璃底面。
+/// 独立胶囊搜索输入框：44/48 dp 基准高度，开启玻璃时使用 MIT GlassSearchBar。
 class _GlassSearchField extends StatefulWidget {
   const _GlassSearchField({
     required this.hint,
@@ -1247,7 +1235,7 @@ class _GlassSearchFieldState extends State<_GlassSearchField> {
       widget.dense ? 44.0 : 48.0,
       MediaQuery.textScalerOf(context).scale(fontSize) * 1.35 + 20,
     );
-    if (LiquidGlassScope.modernOf(context)) {
+    if (LiquidGlassScope.of(context)) {
       return modern.GlassSearchBar(
         controller: _controller,
         focusNode: _focus,
@@ -1473,7 +1461,12 @@ class _ActionMenuState<T> extends State<_ActionMenu<T>> {
       return;
     }
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final closed = InheritedTheme.captureAll(context, _button(() {}));
+    // 路由展开/收回卡片自身已绘制平滑过渡底色，关闭过渡替身内部的玻璃着色器，
+    // 避免在 Opacity 淡换层中嵌套 Web 片段着色器导致返回末帧闪烁。
+    final closed = InheritedTheme.captureAll(
+      context,
+      LiquidGlassScope(enabled: false, child: _button(() {})),
+    );
     await navigator.push(
       _RowExpandRoute(
         source: source,
@@ -1526,7 +1519,7 @@ class _BrandMark extends StatelessWidget {
   }
 }
 
-/// 标题浮于内容之上；复用 GPL-3.0 上游顶栏的无硬边渐变遮罩。
+/// 标题浮于滚动内容之上，配以柔和渐变淡出遮罩消除硬边。
 class _PinnedPage extends StatefulWidget {
   const _PinnedPage({
     required this.title,

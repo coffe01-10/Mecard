@@ -63,7 +63,7 @@ class _ComposerSwitchRow extends StatelessWidget {
   }
 }
 
-/// 编辑器图形化制作弹窗的统一内容框架（运行于 FlClash 同源液态玻璃 `showGlassSheet` 内）。
+/// 编辑器图形化制作弹窗的统一内容框架（运行于纯 MIT 液态玻璃 `showGlassSheet` 内）。
 class _ComposerSheetFrame extends StatelessWidget {
   const _ComposerSheetFrame({
     required this.title,

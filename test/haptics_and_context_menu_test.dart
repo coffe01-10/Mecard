@@ -46,7 +46,6 @@ void main() {
     required Widget child,
     bool hapticsEnabled = true,
     bool glassEnabled = true,
-    bool useModernGlass = false,
     Brightness brightness = Brightness.light,
     bool pureBlack = false,
     bool disableAnimations = false,
@@ -68,13 +67,9 @@ void main() {
           enabled: hapticsEnabled,
           child: LiquidGlassScope(
             enabled: glassEnabled,
-            useModernGlass: useModernGlass,
-            child: LiquidGlassHost(
-              enabled: glassEnabled && !useModernGlass,
-              child: modern.LiquidGlassWidgets.wrap(
-                brightnessResolver: Theme.maybeBrightnessOf,
-                child: inner!,
-              ),
+            child: modern.LiquidGlassWidgets.wrap(
+              brightnessResolver: Theme.maybeBrightnessOf,
+              child: inner!,
             ),
           ),
         ),
@@ -205,9 +200,10 @@ void main() {
 
       hapticsLog.clear();
       AppHaptics.resetForTest();
-      final sliderRect = tester.getRect(find.byType(Slider));
-      await tester.tapAt(
-        Offset(sliderRect.left + sliderRect.width * 0.75, sliderRect.center.dy),
+      final sliderRect = tester.getRect(find.byType(AppSlider));
+      await tester.dragFrom(
+        Offset(sliderRect.left + sliderRect.width * 0.1, sliderRect.center.dy),
+        Offset(sliderRect.width * 0.65, 0),
       );
       await tester.pumpAndSettle();
       expect(sliderValue, greaterThan(0));
@@ -324,25 +320,22 @@ void main() {
       expect(find.bySemanticsLabel('更多文本操作'), findsOneWidget);
     });
 
-    testWidgets('兼容深色/纯黑主题、新版玻璃组件、无玻璃降级及减少动态效果模式', (tester) async {
+    testWidgets('兼容深色/纯黑主题、液态玻璃、无玻璃降级及减少动态效果模式', (tester) async {
       final scenarios = [
         (
           glass: true,
-          modern: false,
           brightness: Brightness.dark,
           pureBlack: true,
           reduced: false,
         ),
         (
           glass: true,
-          modern: true,
           brightness: Brightness.light,
           pureBlack: false,
           reduced: false,
         ),
         (
           glass: false,
-          modern: false,
           brightness: Brightness.dark,
           pureBlack: false,
           reduced: true,
@@ -353,7 +346,6 @@ void main() {
         await tester.pumpWidget(
           wrapHost(
             glassEnabled: s.glass,
-            useModernGlass: s.modern,
             brightness: s.brightness,
             pureBlack: s.pureBlack,
             disableAnimations: s.reduced,
@@ -403,8 +395,7 @@ void main() {
         await store.finishDeckOnboarding();
         store.preferences
           ..theme = 'light'
-          ..liquidGlass = 'ultra'
-          ..useModernGlass = true;
+          ..liquidGlass = 'ultra';
         await store.savePreferences();
 
         await tester.pumpWidget(MecardApp(store: store));
@@ -509,8 +500,7 @@ void main() {
       );
       store.preferences
         ..theme = 'light'
-        ..liquidGlass = 'ultra'
-        ..useModernGlass = true;
+        ..liquidGlass = 'ultra';
       await store.savePreferences();
 
       await tester.pumpWidget(MecardApp(store: store));
@@ -555,7 +545,7 @@ void main() {
         reason: '顶栏返回按钮与保存胶囊垂直中心应一致',
       );
 
-      // 断言编辑页「标签」新版玻璃输入框与右侧「选择章节」胶囊严格等高（44dp）且垂直中心对齐。
+      // 断言编辑页「标签」液态玻璃输入框与右侧「选择章节」胶囊严格等高（44dp）且垂直中心对齐。
       final tagFieldRect = tester.getRect(find.byType(AppFormField).first);
       final chapterRect = tester.getRect(find.byTooltip('选择章节'));
       expect(
@@ -596,10 +586,17 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('外观与阅读页切换新旧玻璃组件：过渡零异常、不闪红字且滑块位置稳定', (tester) async {
+    testWidgets('外观与阅读页切换液态玻璃开关：过渡零异常、不闪红字且滑块位置稳定', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
+
+      // 校验旧版本持久化 JSON 含 useModernGlass 字段时可兼容读取不报错。
+      final legacyPrefs = Preferences.fromJson(const {
+        'useModernGlass': false,
+        'liquidGlass': 'ultra',
+      });
+      expect(legacyPrefs.liquidGlass, 'ultra');
 
       final harness = UiStoreHarness();
       addTearDown(harness.close);
@@ -607,8 +604,7 @@ void main() {
       await store.finishDeckOnboarding();
       store.preferences
         ..theme = 'light'
-        ..liquidGlass = 'ultra'
-        ..useModernGlass = false;
+        ..liquidGlass = 'ultra';
       await store.savePreferences();
 
       await tester.pumpWidget(MecardApp(store: store));
@@ -620,42 +616,27 @@ void main() {
       await tester.tap(find.text('外观与阅读').first);
       await tester.pumpAndSettle();
 
-      final toggleTile = find.widgetWithText(GlassSwitchListTile, '使用新版玻璃组件');
+      // 确认已彻底移除双轨“使用新版玻璃组件”开关。
+      expect(find.text('使用新版玻璃组件'), findsNothing);
+
+      // 校验纯黑开关在液态玻璃下保持 63dp 原生宽度且处于实心卡片作用域中。
+      final pureBlackTile = find.widgetWithText(
+        GlassSwitchListTile,
+        '深色模式使用纯黑',
+      );
       await tester.scrollUntilVisible(
-        toggleTile,
-        240,
+        pureBlackTile,
+        200,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      await centerInView(tester, toggleTile);
-      final toggleSwitch = find.descendant(
-        of: toggleTile,
+      final pureBlackSwitch = find.descendant(
+        of: pureBlackTile,
         matching: find.byType(CommonSwitch),
       );
-
-      // 确保预览和透明度滑块进入视口。
-      await tester.scrollUntilVisible(
-        find.text('透明度'),
-        160,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      await centerInView(tester, find.byTooltip('预览下一项'));
-      // 先切换预览选中项，再往返切换新旧玻璃，校验过渡中帧无异常且透明度滑块位置稳定。
-      await tester.tap(find.byTooltip('预览下一项'));
-      await tester.pumpAndSettle();
-      final opacityLabelBefore = tester.getRect(find.text('透明度'));
-
-      await tester.tap(toggleSwitch);
-      await tester.pump(const Duration(milliseconds: 120));
-      expect(tester.takeException(), isNull);
-      assertNoDebugFallbackText(tester, scene: '经典切新版玻璃过渡中');
-      await tester.pumpAndSettle();
-      expect(store.preferences.useModernGlass, isTrue);
-      expect(find.text('Liquid Glass Widgets'), findsOneWidget);
       final modernSwitchSize = tester.getSize(
         find.descendant(
-          of: toggleSwitch,
+          of: pureBlackSwitch,
           matching: find.byType(modern.GlassSwitch),
         ),
       );
@@ -664,15 +645,26 @@ void main() {
         closeTo(63.0, 0.5),
         reason: 'modern.GlassSwitch 应保持原生 63dp 宽度，不能被外层槽位压窄变形',
       );
-      // 校验外观卡片向子树注入实心表面语义，防止新版卡片表单退化为透明玻璃框。
-      final switchContext = tester.element(toggleSwitch);
       expect(
-        modern.InheritedGlassSurfaceStyle.maybeOf(switchContext),
+        modern.InheritedGlassSurfaceStyle.maybeOf(
+          tester.element(pureBlackSwitch),
+        ),
         modern.GlassSurfaceStyle.solid,
       );
-      // 校验开关、滑块与底栏外层 AnimatedSwitcher 的 Stack 均保持 Clip.none，避免切掉阴影与液态镜片。
+
+      // 滚动到液态玻璃档位选择与质感预览区域。
+      await tester.scrollUntilVisible(
+        find.text('透明度'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await centerInView(tester, find.byTooltip('预览下一项'));
+      await tester.tap(find.byTooltip('预览下一项'));
+      await tester.pumpAndSettle();
+
+      // 校验开关、滑块与底栏外层 AnimatedSwitcher 的 Stack 均保持 Clip.none。
       for (final host in [
-        toggleSwitch,
         find.byType(AppSlider).first,
         find.byType(FloatingNavigationBar).first,
       ]) {
@@ -686,19 +678,39 @@ void main() {
         expect(stack.clipBehavior, Clip.none);
       }
 
-      await tester.tap(toggleSwitch);
+      final opacityLabelBefore = tester.getRect(find.text('透明度'));
+
+      // 切换液态玻璃：超高 -> 关闭 -> 超高，检验过渡中帧无异常、无红字且下方滑块位置稳定。
+      final offOption = find.bySemanticsLabel('液态玻璃：关闭');
+      await tester.scrollUntilVisible(
+        offOption,
+        -160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(offOption);
       await tester.pump(const Duration(milliseconds: 120));
       expect(tester.takeException(), isNull);
-      assertNoDebugFallbackText(tester, scene: '新版切经典玻璃过渡中');
+      assertNoDebugFallbackText(tester, scene: '液态玻璃切关闭过渡中');
       await tester.pumpAndSettle();
-      expect(store.preferences.useModernGlass, isFalse);
-      expect(find.text('经典组件'), findsOneWidget);
-      final opacityLabelAfter = tester.getRect(find.text('透明度'));
-      expect(
-        (opacityLabelAfter.top - opacityLabelBefore.top).abs(),
-        lessThanOrEqualTo(2.0),
-        reason: '切换新旧玻璃组件后下方滑块基线应保持稳定',
+      expect(store.preferences.liquidGlass, 'none');
+
+      final ultraOption = find.bySemanticsLabel('液态玻璃：超高');
+      await tester.tap(ultraOption);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(tester.takeException(), isNull);
+      assertNoDebugFallbackText(tester, scene: '液态玻璃切超高过渡中');
+      await tester.pumpAndSettle();
+      expect(store.preferences.liquidGlass, 'ultra');
+
+      await tester.scrollUntilVisible(
+        find.text('透明度'),
+        160,
+        scrollable: find.byType(Scrollable).first,
       );
+      await tester.pumpAndSettle();
+      final opacityLabelAfter = tester.getRect(find.text('透明度'));
+      expect(opacityLabelAfter.height, closeTo(opacityLabelBefore.height, 1.0));
     });
 
     testWidgets('LiquidGlassFade 仅在半透明过渡期推送离屏合成层，静止满不透明直通绘制', (tester) async {
@@ -731,7 +743,7 @@ void main() {
       expect(render.needsCompositing, isFalse);
     });
 
-    testWidgets('新版玻璃全套补充控件（复选框、折叠面板、芯片、紧凑滑块与表单清除/报错）对齐且交互正常', (tester) async {
+    testWidgets('液态玻璃全套补充控件（复选框、折叠面板、芯片、紧凑滑块与表单清除/报错）对齐且交互正常', (tester) async {
       var checked = false;
       var selectedChip = false;
       var chipDeleted = false;
@@ -742,7 +754,6 @@ void main() {
 
       await tester.pumpWidget(
         wrapHost(
-          useModernGlass: true,
           child: StatefulBuilder(
             builder: (context, setState) => SingleChildScrollView(
               padding: const EdgeInsets.all(16),

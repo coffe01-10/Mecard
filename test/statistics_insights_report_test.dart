@@ -8,6 +8,7 @@ import 'package:mecard/data/app_store.dart';
 import 'package:mecard/data/statistics_compute.dart';
 import 'package:mecard/domain/entities.dart';
 import 'package:mecard/ui/app.dart';
+import 'package:mecard/ui/glass/adaptive_controls.dart';
 
 import 'support/ui_test_harness.dart';
 
@@ -357,7 +358,15 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 25)),
         );
         await tester.pump(const Duration(milliseconds: 50));
-        if (find.byType(ProgressIndicator).evaluate().isEmpty) {
+        final hasIndeterminateLoading = find
+            .byWidgetPredicate(
+              (w) =>
+                  (w is ProgressIndicator && w.value == null) ||
+                  (w is AppProgress && w.indicator.value == null),
+            )
+            .evaluate()
+            .isNotEmpty;
+        if (!hasIndeterminateLoading && !tester.binding.hasScheduledFrame) {
           idleRounds++;
           if (idleRounds >= 2) break;
         } else {

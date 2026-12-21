@@ -1,6 +1,5 @@
 part of 'app.dart';
 
-// 外观页面布局沿用 GPL-3.0 上游设计，见 third_party/GPL-3.0。
 const _navigationDestinations = [
   NavigationDockDestination(glyph: Icons.wb_sunny_outlined, label: '今日'),
   NavigationDockDestination(glyph: Icons.layers_outlined, label: '牌组'),
@@ -230,25 +229,6 @@ class _AppearancePageState extends State<_AppearancePage> {
               _AppearanceCard(
                 child: Column(
                   children: [
-                    GlassSwitchListTile(
-                      title: const Text('使用新版玻璃组件'),
-                      subtitle: AnimatedSwitcher(
-                        duration: _duration(context, 220, reducedMs: 110),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        layoutBuilder: (current, previous) => Stack(
-                          alignment: AlignmentDirectional.centerStart,
-                          children: [...previous, ?current],
-                        ),
-                        child: Text(
-                          p.useModernGlass ? 'Liquid Glass Widgets' : '经典组件',
-                          key: ValueKey(p.useModernGlass),
-                        ),
-                      ),
-                      value: p.useModernGlass,
-                      onChanged: (value) =>
-                          _save((p) => p.useModernGlass = value),
-                    ),
                     _GlassMaterialPreview(preferences: p),
                     _PreferenceSlider(
                       title: '透明度',
@@ -429,8 +409,8 @@ class _AppearanceCard extends StatelessWidget {
     final nestedFill = c.brightness == Brightness.light
         ? c.surfaceContainerLow
         : c.surfaceContainerHighest;
-    // 新旧玻璃模式统一复用稳定的 Material 卡片外壳，避免切换玻璃组件时销毁卡片内子树并打断过渡动画；
-    // 同时注入 InheritedGlassSurfaceStyle.solid，让卡片内新版输入框自动呈现柔和凹槽实心样式。
+    // 复用稳定的 Material 卡片外壳，同时注入 InheritedGlassSurfaceStyle.solid，
+    // 让卡片内液态玻璃输入框自动呈现柔和凹槽实心样式。
     return Material(
       color: _settingsCard(c),
       surfaceTintColor: Colors.transparent,
@@ -1247,7 +1227,6 @@ class _GlassMaterialPreviewState extends State<_GlassMaterialPreview> {
     // 保持单一稳定的 LiquidGlassScope 树，避免外层再套 AnimatedSwitcher/缩放导致内部控件被强制销毁重建，
     // 让 _GlassSegments、_GlassToolbar 与 NavigationDock 各自原地交叉淡化并完整保留投影与膨胀镜片。
     return LiquidGlassScope(
-      useModernGlass: p.useModernGlass,
       enabled: p.liquidGlass != 'none',
       quality: p.liquidGlass == 'standard'
           ? LiquidGlassQuality.standard
@@ -1348,12 +1327,11 @@ class _PreferenceSlider extends StatelessWidget {
           ],
         ),
       ),
-      // 外观卡片无全局左右内边距：仅在新版 GlassSlider 下做水平对齐且不改变垂直高度，
-      // 保持与经典 Slider 轨道对齐且切换时整页零上下跳动。
+      // 外观卡片无全局左右内边距：开启液态玻璃时为 GlassSlider 补充水平对齐，且保持垂直槽位恒定。
       AnimatedPadding(
-        duration: _duration(context, 260, reducedMs: 120),
+        duration: _duration(context, 240, reducedMs: 110),
         curve: Curves.easeOutCubic,
-        padding: LiquidGlassScope.modernOf(context)
+        padding: LiquidGlassScope.of(context)
             ? const EdgeInsets.symmetric(horizontal: 16)
             : EdgeInsets.zero,
         child: AppSlider(
@@ -1361,7 +1339,7 @@ class _PreferenceSlider extends StatelessWidget {
           min: min,
           max: max,
           divisions: divisions,
-          label: LiquidGlassScope.modernOf(context) ? '$title $label' : label,
+          label: LiquidGlassScope.of(context) ? '$title $label' : label,
           semanticFormatterCallback: (_) => '$title $label',
           onChanged: enabled ? onChanged : null,
           onChangeEnd: enabled ? onChangeEnd : null,

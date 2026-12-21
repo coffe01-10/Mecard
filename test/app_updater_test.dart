@@ -185,7 +185,7 @@ void main() {
     await tester.tap(find.text('更新源'));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.byType(TextField),
+      find.byType(EditableText),
       'https://nas.example.com/mecard',
     );
     await tester.tap(find.widgetWithText(FilledButton, '保存'));

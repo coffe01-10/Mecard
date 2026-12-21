@@ -35,22 +35,10 @@ Future<void> main() async {
     yield LicenseEntryWithLineBreaks(const [
       'liquid_glass_widgets',
     ], '$glassLicense\n\n$glassNotices');
-    final gplNotice = await rootBundle.loadString(
-      'third_party/GPL-3.0/NOTICE.md',
-    );
-    final gplLicense = await rootBundle.loadString(
-      'third_party/GPL-3.0/LICENSE',
-    );
-    yield LicenseEntryWithLineBreaks(
-      const ['GPL-3.0'],
-      'GNU General Public License v3.0（GPL-3.0）\n\n'
-      '$gplNotice\n\n'
-      '$gplLicense',
-    );
   });
   // 边到边系统栏配置无需阻塞首帧调度。
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
-  // 异步预热新版液态玻璃着色器（Android 上 auto 模式会自动跳过），避免首次切入新版玻璃时冷加载闪烁。
+  // 异步预热液态玻璃着色器（Android 上 auto 模式会自动跳过），避免首次渲染冷加载闪烁。
   unawaited(
     modern.LiquidGlassWidgets.initialize(enablePerformanceMonitor: false),
   );

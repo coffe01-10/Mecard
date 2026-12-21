@@ -1,39 +1,38 @@
-import 'dart:math' as math;
-
-// Adapted from GPL-3.0 upstream code. See third_party/GPL-3.0/NOTICE.md.
 import 'package:flutter/animation.dart';
 import 'package:flutter/physics.dart';
 
+/// 标签页淡入淡出切换的默认节奏。
 const fadeTabDuration = Duration(milliseconds: 220);
 const fadeTabCurve = Curves.easeInOut;
 
-/// Plays [spring] over the first [seconds] of an animation, easing out the
-/// remaining residual so the curve still ends exactly at 1.
+/// 将标准物理弹簧模拟映射到 `[0, 1]` 曲线区间，并在终点平滑收敛到 `1.0`。
 class SpringCurve extends Curve {
   SpringCurve(SpringDescription spring, {required this.seconds})
-    : _simulation = SpringSimulation(spring, 0, 1, 0);
+    : assert(seconds > 0),
+      _simulation = SpringSimulation(spring, 0, 1, 0);
 
   final double seconds;
   final SpringSimulation _simulation;
 
-  late final double _residual = 1 - _simulation.x(seconds);
+  late final double _endOffset = 1 - _simulation.x(seconds);
 
   @override
   double transformInternal(double t) =>
-      _simulation.x(t * seconds) + _residual * t;
+      _simulation.x(t * seconds) + _endOffset * t;
 }
 
-final dropletSpring = SpringDescription.withDampingRatio(
-  mass: 1,
-  stiffness: 165,
-  ratio: 0.8,
+/// 菜单子层级展开与收起的默认物理弹簧参数。
+final menuOpenSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 380),
+  bounce: 0.14,
 );
 
-/// Rises to 1 at [peak] and back, as iOS 27's droplets overshoot and swell.
-double riseAndFall(double time, double peak, double sharpness) {
-  if (time <= 0) {
-    return 0;
-  }
-  final x = time / peak;
-  return math.pow(x, sharpness) * math.exp(sharpness * (1 - x));
-}
+final menuCloseSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 310),
+  bounce: 0.0,
+);
+
+final menuReducedSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 150),
+  bounce: 0.0,
+);

@@ -385,25 +385,21 @@ class _MecardAppState extends State<MecardApp> {
               child: AppHapticsScope(
                 enabled: p.studyHaptics,
                 child: LiquidGlassScope(
-                  useModernGlass: p.useModernGlass,
                   dockOpacity: p.dockOpacity,
                   dockBlur: p.dockBlur,
                   enabled: p.liquidGlass != 'none',
                   quality: p.liquidGlass == 'standard'
                       ? LiquidGlassQuality.standard
                       : LiquidGlassQuality.ultra,
-                  child: _SmoothLiquidGlassHost(
-                    enabled: p.liquidGlass != 'none' && !p.useModernGlass,
-                    child: modern.LiquidGlassWidgets.wrap(
-                      brightnessResolver: Theme.maybeBrightnessOf,
-                      child: CardReferenceScope(
-                        pageBuilder: _buildCardReferencePage,
-                        child: CardLayoutScope(
-                          layout: CardReadingLayout(
-                            compact: p.cardLayout != 'spacious',
-                          ),
-                          child: child!,
+                  child: modern.LiquidGlassWidgets.wrap(
+                    brightnessResolver: Theme.maybeBrightnessOf,
+                    child: CardReferenceScope(
+                      pageBuilder: _buildCardReferencePage,
+                      child: CardLayoutScope(
+                        layout: CardReadingLayout(
+                          compact: p.cardLayout != 'spacious',
                         ),
+                        child: child!,
                       ),
                     ),
                   ),
@@ -415,67 +411,6 @@ class _MecardAppState extends State<MecardApp> {
       },
     ),
   );
-}
-
-class _SmoothLiquidGlassHost extends StatefulWidget {
-  const _SmoothLiquidGlassHost({required this.enabled, required this.child});
-  final bool enabled;
-  final Widget child;
-
-  @override
-  State<_SmoothLiquidGlassHost> createState() => _SmoothLiquidGlassHostState();
-}
-
-/// 切出经典玻璃组件时短暂延迟释放离屏捕获，确保正在淡出的经典玻璃在过渡全程保持真实折射不闪白。
-class _SmoothLiquidGlassHostState extends State<_SmoothLiquidGlassHost>
-    with SingleTickerProviderStateMixin {
-  static const _lingerDuration = Duration(milliseconds: 320);
-  late final AnimationController _keepAlive = AnimationController(
-    vsync: this,
-    duration: _lingerDuration,
-    value: widget.enabled ? 1 : 0,
-  )..addStatusListener(_handleStatus);
-
-  bool _hostEnabled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _hostEnabled = widget.enabled;
-  }
-
-  void _handleStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed &&
-        !widget.enabled &&
-        _hostEnabled) {
-      setState(() => _hostEnabled = false);
-    }
-  }
-
-  @override
-  void didUpdateWidget(_SmoothLiquidGlassHost oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.enabled == oldWidget.enabled) return;
-    if (widget.enabled) {
-      _keepAlive.value = 1;
-      if (!_hostEnabled) _hostEnabled = true;
-    } else if (MediaQuery.disableAnimationsOf(context)) {
-      _keepAlive.value = 0;
-      _hostEnabled = false;
-    } else {
-      _keepAlive.reverse(from: 1);
-    }
-  }
-
-  @override
-  void dispose() {
-    _keepAlive.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      LiquidGlassHost(enabled: _hostEnabled, child: widget.child);
 }
 
 class _Shell extends StatefulWidget {
@@ -1105,7 +1040,7 @@ Future<void> _push(BuildContext context, Widget page, {bool replace = false}) {
 }
 
 void _toast(BuildContext context, String text, {SnackBarAction? action}) {
-  if (LiquidGlassScope.modernOf(context)) {
+  if (LiquidGlassScope.of(context)) {
     showGlassNotice(context, text, action: action);
     return;
   }

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as modern;
 import 'package:mecard/data/app_store.dart';
 import 'package:mecard/domain/entities.dart';
 import 'package:mecard/ui/app.dart';
 import 'package:mecard/ui/card_layout.dart';
 import 'package:mecard/ui/content_view.dart';
+import 'package:mecard/ui/glass/adaptive_controls.dart';
 
 import 'support/ui_test_harness.dart';
 
@@ -208,7 +210,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 150));
         final entry = find.descendant(
           of: find.byKey(const ValueKey('row-expand-card')),
-          matching: find.widgetWithText(InkWell, '外观与阅读'),
+          matching: find.widgetWithText(modern.GlassListTile, '外观与阅读'),
         );
         expect(entry, findsOneWidget);
         final context = tester.element(entry);
@@ -282,11 +284,15 @@ void main() {
         final paragraph = _previewParagraph();
         final line = find.byWidgetPredicate(
           (widget) =>
-              widget is Slider && widget.min == Preferences.minCardLineHeight,
+              widget is AppSlider &&
+              widget.min == Preferences.minCardLineHeight,
         );
         await _showSetting(tester, find.text('正文行高'));
         final lineTrack = tester.getRect(line);
         final gesture = await tester.startGesture(lineTrack.center);
+        await gesture.moveTo(
+          Offset(lineTrack.center.dx + 12, lineTrack.center.dy),
+        );
         await gesture.moveTo(Offset(lineTrack.right - 2, lineTrack.center.dy));
         await tester.pump();
         expect(store.preferences.cardLineHeight, 2.0);
@@ -297,13 +303,14 @@ void main() {
 
         final spacing = find.byWidgetPredicate(
           (widget) =>
-              widget is Slider &&
+              widget is AppSlider &&
               widget.min == Preferences.minCardParagraphSpacing,
         );
         await _showSetting(tester, find.text('段落间距'));
         final spacingTrack = tester.getRect(spacing);
-        await tester.tapAt(
-          Offset(spacingTrack.right - 2, spacingTrack.center.dy),
+        await tester.dragFrom(
+          spacingTrack.center,
+          Offset(spacingTrack.width * 0.5, 0),
         );
         await tester.pumpAndSettle();
         final saved = await _savedPreferences(store);

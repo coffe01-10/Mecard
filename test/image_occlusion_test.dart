@@ -717,7 +717,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 切换到牌组页 -> 打开牌组 -> 打开卡片详情 -> 点击编辑
-      await tester.tap(find.text('牌组'));
+      await tester.tap(find.text('牌组').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('测试牌组'));
       await tester.pumpAndSettle();
@@ -727,7 +727,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // 把光标放到 [Pic#ID/img1#] 内部
-      final sourceField = find.byType(TextField).at(1);
+      final sourceField = find.descendant(
+        of: find.byKey(const ValueKey('source-editor')),
+        matching: find.byType(TextField),
+      );
       final controller = tester.widget<TextField>(sourceField).controller!;
       final picPos = controller.text.indexOf('img1');
       controller.selection = TextSelection.collapsed(offset: picPos);

@@ -2556,7 +2556,7 @@ class _DeckPageState extends State<_DeckPage> with TickerProviderStateMixin {
                                                         value: isSelected,
                                                         onChanged: interactive
                                                             ? (checked) {
-                                                                if (!LiquidGlassScope.modernOf(
+                                                                if (!LiquidGlassScope.of(
                                                                   context,
                                                                 )) {
                                                                   AppHaptics.selection(
