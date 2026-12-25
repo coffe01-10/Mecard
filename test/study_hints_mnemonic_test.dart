@@ -105,7 +105,7 @@ void main() {
   testWidgets('渐进提示：挖空 Unicode 首字、拼写逐字提示与筛选练习图片遮挡组', (tester) async {
     // 1. 挖空依组号显示 Unicode 首字、完整答案和单字组
     {
-      await addCard('cloze', '[F#2#👩🏽‍🔬] 和 [F#1# 光合作用 ]\n---\n题后解析');
+      await addCard('cloze', '{{c2::👩🏽‍🔬}} 和 {{c1:: 光合作用 }}\n---\n题后解析');
       await openStudy(tester);
 
       expect(content(tester).hasProgressiveHint, isTrue);
@@ -135,7 +135,7 @@ void main() {
     // 2. 拼写提示逐字增加且 H 放行给已聚焦的输入框
     await resetHintStore(tester);
     {
-      await addCard('type', '[Type#quantum|量子]\n---\n拼写解析');
+      await addCard('type', '{{type::quantum|量子}}\n---\n拼写解析');
       await openStudy(tester);
       final input = find.byType(EditableText);
       final button = find.widgetWithText(AppChip, '提示');
@@ -181,7 +181,7 @@ void main() {
       await store.addMedia('cell.png', apkgPng, id: 'hint-image');
       await addCard(
         'mask',
-        '[Mask#ID/hint-image#2:0.1,0.55,0.4,0.35;1:0.05,0.05,0.35,0.35;1:0.55,0.05,0.35,0.35]',
+        '![](mask:hint-image#2:0.1,0.55,0.4,0.35;1:0.05,0.05,0.35,0.35;1:0.55,0.05,0.35,0.35)',
       );
       await openStudy(tester, filtered: true);
 
@@ -456,7 +456,7 @@ void main() {
       await resetHintStore(tester);
       tester.view.resetViewInsets();
       const note = '看见叶片就想起这条口诀。';
-      await addCard('narrow', '[F#1#光合作用]\n---\n叶片与光能', mnemonic: note);
+      await addCard('narrow', '{{c1::光合作用}}\n---\n叶片与光能', mnemonic: note);
       await openStudy(tester);
       tester.view.physicalSize = size;
       tester.platformDispatcher.textScaleFactorTestValue = 1.6;

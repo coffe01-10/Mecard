@@ -508,7 +508,7 @@ void main() {
       StudyCard(
         id: 'c_img',
         deckId: 'd1',
-        source: '手机拍照 [Pic#ID/$imgId#]\n---\n知识点',
+        source: '手机拍照 ![](media:$imgId)\n---\n知识点',
         plan: 'library',
         createdAt: t1,
         updatedAt: t1,

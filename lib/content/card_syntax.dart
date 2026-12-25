@@ -25,6 +25,7 @@ class ContentNode {
   final ImageMaskData? mask;
   final TableData? table;
   final TypeQuestion? typeQuestion;
+
   String? param(String prefix) {
     for (final p in params) {
       if (p.startsWith(prefix)) return p.substring(prefix.length);
@@ -68,7 +69,7 @@ class TypeEvaluation {
   final List<TypeDiffSegment> segments;
 }
 
-/// 拼写输入题 `[Type#答案]` / `[Type#hint/提示,case#答案1|答案2]`。
+/// 拼写输入题 `{{type::答案}}` / `{{type,case::答案1|答案2::提示}}`。
 class TypeQuestion {
   const TypeQuestion({
     required this.answers,
@@ -103,7 +104,6 @@ class TypeQuestion {
   TypeEvaluation _diffSingle(String input, String expected) {
     final inChars = [for (final r in input.runes) String.fromCharCode(r)];
     final expChars = [for (final r in expected.runes) String.fromCharCode(r)];
-    // 提前归一化大小写，消除 O(m×n) LCS 热循环中的重复 toLowerCase() 分配。
     final inCmp = caseSensitive
         ? inChars
         : [for (final c in inChars) c.toLowerCase()];
@@ -134,8 +134,6 @@ class TypeQuestion {
       );
     }
 
-    // 字符级 LCS 动态规划，准确标出一致、多写/错写（delete）与漏写（insert）。
-    // 超长文本（m * n > 250000）退化为线性前后缀比对，避免 O(m×n) 内存膨胀。
     if (m * n > 250000) {
       var prefix = 0;
       final minLen = m < n ? m : n;
@@ -213,7 +211,6 @@ class TypeQuestion {
       rawOps.add((kind: TypeDiffKind.insert, text: expChars[j++]));
     }
 
-    // 合并相邻同类字符，使用 StringBuffer 线性构建，减少渲染 span 与临时字符串分配。
     final merged = <TypeDiffSegment>[];
     TypeDiffKind? runKind;
     final runBuf = StringBuffer();
@@ -299,7 +296,7 @@ class MatchEvaluation {
   final MatchOutcome outcome;
 }
 
-/// 选项匹配题 `[Match##\n左项 => 右项\n...]`；默认乱序右侧答案，添加 `fixed` 固定顺序。
+/// 选项匹配题 `:::match\n左项 => 右项\n:::`；默认乱序右侧答案，添加 `fixed` 固定顺序。
 class MatchQuestion {
   const MatchQuestion(this.pairs, {required this.fixed});
   final List<MatchPair> pairs;
@@ -353,6 +350,7 @@ class ParsedContent {
   ParsedContent(this.nodes, this.issues);
   final List<ContentNode> nodes;
   final List<ContentIssue> issues;
+
   Iterable<ContentNode> get questionChoices sync* {
     for (final node in nodes) {
       if (node.kind == 'answer') break;
@@ -390,6 +388,7 @@ class ParsedContent {
       .skip(1)
       .map((n) => n.kind == 'answer' ? ' ' : _plain(n))
       .join();
+
   static String _plain(ContentNode n) => n.kind == 'answer'
       ? '\n答案\n'
       : n.kind == 'Pic'
@@ -417,9 +416,39 @@ class ParsedContent {
       : n.text;
 }
 
-final _syntaxHeader = RegExp(r'\[([A-Za-z]+)#([^\n#]*)#');
-final _mecardHeaderBody = RegExp(r'^[A-Za-z]+#[^\n#]*#');
-final _escapedBracketFormulaHeader = RegExp(r'E#([^\n#]*)#');
+/// 预设前景色（用于 `[文字]{red}` / `[文字]{color=blue}`）。
+const _namedFgColors = <String, String>{
+  'red': '#e53935',
+  'orange': '#ef6c00',
+  'amber': '#c4842d',
+  'yellow': '#f9a825',
+  'green': '#2e7d32',
+  'teal': '#00796b',
+  'blue': '#1565c0',
+  'indigo': '#3949ab',
+  'purple': '#7b1fa2',
+  'pink': '#c2185b',
+  'gray': '#607d8b',
+  'grey': '#607d8b',
+};
+
+/// 预设柔和背景色（用于 `[文字]{bg=yellow}`）。
+const _namedBgColors = <String, String>{
+  'red': '#ffebee',
+  'orange': '#fff3e0',
+  'amber': '#fff8e1',
+  'yellow': '#fff59d',
+  'green': '#e8f5e9',
+  'teal': '#e0f2f1',
+  'blue': '#e3f2fd',
+  'indigo': '#e8eaf6',
+  'purple': '#f3e5f5',
+  'pink': '#fce4ec',
+  'gray': '#eceff1',
+  'grey': '#eceff1',
+};
+
+final _hexColorRe = RegExp(r'^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$');
 final _ankiMathOpenTag = RegExp(r'\[(\$\$|\$|latex)\]', caseSensitive: false);
 final _ankiMathCloseDollar = RegExp(r'\[/\$\]');
 final _ankiMathCloseDoubleDollar = RegExp(r'\[/\$\$\]');
@@ -433,11 +462,38 @@ final _ankiMathjaxBlockAttr = RegExp(
   r'''\bblock\s*=\s*(?:"true"|'true'|true\b)''',
   caseSensitive: false,
 );
-// 覆盖行内语法、围栏、标题、表格、列表、引用、公式和挖空的起始符。
-// 纯文本仍由 flush 解析独占一行的答案分隔符。
-final _syntaxMarker = RegExp(r'[\\\[$\x60*~={<>|#+.]|-[ \t]');
+// 覆盖所有行内与块级卡片语法的潜在触发字符。
+final _syntaxMarker = RegExp(r'[\\\[$\x60*~^+=!{<>|#:.-]');
 final _answerLineRe = RegExp(r'^---$', multiLine: true);
 final _wsSplitRe = RegExp(r'\s+');
+final _cjkChar = RegExp(r'[\u3400-\u9FFF\u3000-\u303F\uFF00-\uFFEF]');
+final _displayMathSignal = RegExp(r'[\\^_=+<>]');
+final _inlineMathSignal = RegExp(r'[\\^_=+\-*/<>()\[\]{}|]');
+final _codeFenceOpen = RegExp(r'^[ \t]{0,3}(`{3,}|~{3,})([^\n]*)');
+final _containerOpen = RegExp(
+  r'^[ \t]{0,3}:::[ \t]*([A-Za-z]+)(?:[ \t]+([^\n]*))?[ \t]*$',
+);
+final _containerClose = RegExp(r'^[ \t]{0,3}:::[ \t]*$');
+final _tableSeparatorCell = RegExp(r'^:?-{3,}:?$');
+final _mdHeadingLine = RegExp(r'^(#{1,4})[ \t]+(.+?)[ \t]*#*$');
+final _mdQuoteLine = RegExp(r'^[ \t]{0,3}>[ \t]?(.*)$');
+final _mdUnorderedListLine = RegExp(r'^([ \t]{0,6})([-*+])[ \t]+(.+)$');
+final _mdOrderedListLine = RegExp(r'^([ \t]{0,6})(\d+)\.[ \t]+(.+)$');
+final _mdDividerLine = RegExp(r'^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$');
+final _clozeGroupPrefix = RegExp(r'^c(\d+)$', caseSensitive: false);
+final _typeHeaderRe = RegExp(
+  r'^type(?:[,\s]+([A-Za-z0-9_,-]+))?$',
+  caseSensitive: false,
+);
+final _mediaUriRe = RegExp(
+  r'!\[((?:\\.|[^\]\n])*)\]\((media|mask|audio):([^)#\n]+?)(#[^)\n]*)?\)',
+);
+final _inlineMediaOrMaskRe = RegExp(
+  r'!\[((?:\\.|[^\]\n])*)\]\((media|mask):([^)#\n]+?)(?:#([^)\n]*))?\)',
+);
+final _choiceOptionLineRe = RegExp(
+  r'^\s*(?:([*-])\s+\[([xX ])\][ \t]+|([*-])[ \t]+)(.+)$',
+);
 
 int _findRegExpStartInSyntax(RegExp pattern, String s, int from) {
   for (final m in pattern.allMatches(s, from)) {
@@ -446,18 +502,156 @@ int _findRegExpStartInSyntax(RegExp pattern, String s, int from) {
   return -1;
 }
 
-final _ankiClozeHeader = RegExp(r'\{\{c(\d+)::', caseSensitive: false);
-final _cjkChar = RegExp(r'[\u3400-\u9FFF\u3000-\u303F\uFF00-\uFFEF]');
-final _displayMathSignal = RegExp(r'[\\^_=+<>]');
-final _inlineMathSignal = RegExp(r'[\\^_=+\-*/<>()\[\]{}|]');
-final _docExampleCue = RegExp(r'(?:写成|写作)\s*$');
-final _codeFenceOpen = RegExp(r'^[ \t]{0,3}(`{3,}|~{3,})([^\n]*)');
-final _tableSeparatorCell = RegExp(r'^:?-{3,}:?$');
-final _mdHeadingLine = RegExp(r'^(#{1,4})[ \t]+(.+?)[ \t]*#*$');
-final _mdQuoteLine = RegExp(r'^[ \t]{0,3}>[ \t]?(.*)$');
-final _mdUnorderedListLine = RegExp(r'^([ \t]{0,6})([-*+])[ \t]+(.+)$');
-final _mdOrderedListLine = RegExp(r'^([ \t]{0,6})(\d+)\.[ \t]+(.+)$');
-final _mdDividerLine = RegExp(r'^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$');
+String? _normalizeColorValue(String raw, {required bool background}) {
+  final lower = raw.trim().toLowerCase();
+  if (lower.isEmpty) return null;
+  final hex = _hexColorRe.firstMatch(lower);
+  if (hex != null) {
+    final digits = hex[1]!;
+    if (digits.length == 3) {
+      return '#${digits[0]}${digits[0]}${digits[1]}${digits[1]}${digits[2]}${digits[2]}';
+    }
+    return '#$digits';
+  }
+  return background ? _namedBgColors[lower] : _namedFgColors[lower];
+}
+
+List<String>? _parseColorAttributes(String raw) {
+  final tokens = raw
+      .trim()
+      .split(RegExp(r'[\s,]+'))
+      .where((e) => e.isNotEmpty)
+      .toList();
+  if (tokens.isEmpty) return null;
+  String? fg;
+  String? bg;
+  for (final token in tokens) {
+    final eq = token.indexOf('=');
+    if (eq > 0) {
+      final key = token.substring(0, eq).toLowerCase();
+      final val = token.substring(eq + 1);
+      if (key == 'bg' || key == 'background') {
+        final parsed = _normalizeColorValue(val, background: true);
+        if (parsed == null) return null;
+        bg = parsed;
+      } else if (key == 'color' || key == 'fg') {
+        final parsed = _normalizeColorValue(val, background: false);
+        if (parsed == null) return null;
+        fg = parsed;
+      } else {
+        return null;
+      }
+    } else {
+      final parsed = _normalizeColorValue(token, background: false);
+      if (parsed == null) return null;
+      fg = parsed;
+    }
+  }
+  if (fg == null && bg == null) return null;
+  return [if (fg != null) 'fg/$fg', if (bg != null) 'bg/$bg'];
+}
+
+/// 转义方括号标签文本中的特殊符号，避免破坏 `![label](scheme:...)` 或 `[label](card:...)`。
+String escapeBracketLabel(String text) => text
+    .replaceAll('\r\n', ' ')
+    .replaceAll('\r', ' ')
+    .replaceAll('\n', ' ')
+    .replaceAll(r'\', r'\\')
+    .replaceAll('[', r'\[')
+    .replaceAll(']', r'\]');
+
+/// 生成标准图片语法 `![](media:<id>)`（可选 alt）。
+String formatImageMarkup(String mediaId, {String alt = ''}) =>
+    '![${escapeBracketLabel(alt)}](media:$mediaId)';
+
+/// 生成标准图片遮挡语法 `![](mask:<id>#<rects>)`。
+String formatMaskMarkup(String mediaId, String rects, {String alt = ''}) =>
+    '![${escapeBracketLabel(alt)}](mask:$mediaId#$rects)';
+
+/// 生成标准音频语法 `![显示名](audio:<id>)`。
+String formatAudioMarkup(String mediaId, {String label = ''}) =>
+    '![${escapeBracketLabel(label)}](audio:$mediaId)';
+
+/// 生成标准卡片引用语法 `[显示名](card:<id>)`。
+String formatCardRefMarkup(String cardId, {String label = ''}) =>
+    '[${escapeBracketLabel(label)}](card:$cardId)';
+
+/// 生成标准 TTS 朗读语法 `![文本](tts:<lang>[@<speed>][?voices=...])`。
+String formatSpeakMarkup(
+  String text, {
+  String lang = 'auto',
+  double? speed,
+  List<String> voices = const [],
+}) {
+  final cleanLang = lang.trim().isEmpty
+      ? 'auto'
+      : lang.trim().replaceAll('_', '-');
+  final buf = StringBuffer('tts:$cleanLang');
+  if (speed != null && speed.isFinite && (speed - 1.0).abs() >= 0.01) {
+    final formatted = speed
+        .clamp(0.2, 3.0)
+        .toStringAsFixed(2)
+        .replaceFirst(RegExp(r'\.?0+$'), '');
+    buf.write('@$formatted');
+  }
+  if (voices.isNotEmpty) {
+    final encoded = voices
+        .where((v) => v.trim().isNotEmpty)
+        .map(Uri.encodeComponent)
+        .join('|');
+    if (encoded.isNotEmpty) {
+      buf.write('?voices=$encoded');
+    }
+  }
+  return '![${escapeBracketLabel(text.trim())}]($buf)';
+}
+
+/// 生成标准分组挖空语法 `{{c<group>::<answer>[::<hint>]}}`。
+String formatClozeMarkup(String answer, {int group = 1, String? hint}) {
+  final safeGroup = group > 0 ? group : 1;
+  final cleanHint = hint?.replaceAll(RegExp(r'[\r\n]'), ' ').trim();
+  if (cleanHint != null && cleanHint.isNotEmpty) {
+    return '{{c$safeGroup::$answer::$cleanHint}}';
+  }
+  return '{{c$safeGroup::$answer}}';
+}
+
+/// 生成标准拼写题语法 `{{type[,case]::答案1|答案2[::提示]}}`。
+String formatTypeMarkup(
+  List<String> answers, {
+  String hint = '',
+  bool caseSensitive = false,
+}) {
+  final cleaned = [
+    for (final a in answers)
+      if (a.trim().isNotEmpty)
+        a
+            .trim()
+            .replaceAll('|', r'\|')
+            .replaceAll('::', r'\:\:')
+            .replaceAll('}}', r'\}\}'),
+  ];
+  if (cleaned.isEmpty) return '';
+  final head = caseSensitive ? 'type,case' : 'type';
+  final cleanHint = hint
+      .trim()
+      .replaceAll('\n', ' ')
+      .replaceAll('::', r'\:\:')
+      .replaceAll('}}', r'\}\}');
+  final body = cleaned.join('|');
+  return cleanHint.isEmpty
+      ? '{{$head::$body}}'
+      : '{{$head::$body::$cleanHint}}';
+}
+
+/// 快速判断源码是否可能包含本地媒体引用（图片、遮挡、音频）。
+bool mayContainMediaRef(String source) =>
+    source.contains('(media:') ||
+    source.contains('(mask:') ||
+    source.contains('(audio:');
+
+/// 快速判断源码是否可能包含卡片引用。
+bool mayContainCardLink(String source) => source.contains('(card:');
 
 typedef _MdBlockMatch = ({ContentNode node, int end});
 typedef _MdInlineMatch = ({ContentNode node, int end});
@@ -465,6 +659,771 @@ typedef _MdInlineMatch = ({ContentNode node, int end});
 int _indentLevelOf(String rawIndent) {
   final spaces = rawIndent.replaceAll('\t', '  ').length;
   return (spaces ~/ 2).clamp(0, 4);
+}
+
+bool _hasEvenPrecedingBackslashes(String source, int index) {
+  var count = 0;
+  for (var i = index - 1; i >= 0 && source[i] == '\\'; i--) {
+    count++;
+  }
+  return count.isEven;
+}
+
+bool _isWhitespaceChar(String ch) =>
+    ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
+
+bool _isAsciiDigit(int codeUnit) => codeUnit >= 0x30 && codeUnit <= 0x39;
+
+bool _isAsciiAlphaNum(int codeUnit) =>
+    (codeUnit >= 0x30 && codeUnit <= 0x39) ||
+    (codeUnit >= 0x41 && codeUnit <= 0x5A) ||
+    (codeUnit >= 0x61 && codeUnit <= 0x7A);
+
+bool _isWordBoundaryChar(String ch) {
+  final cu = ch.codeUnitAt(0);
+  final asciiWord = _isAsciiAlphaNum(cu) || cu == 95;
+  return !asciiWord;
+}
+
+bool _isStandaloneSpan(String source, int start, int end) {
+  final lineStart = source.lastIndexOf('\n', start == 0 ? 0 : start - 1);
+  final before = source.substring(lineStart < 0 ? 0 : lineStart + 1, start);
+  final lineEnd = source.indexOf('\n', end);
+  final after = source.substring(end, lineEnd < 0 ? source.length : lineEnd);
+  return before.trim().isEmpty && after.trim().isEmpty;
+}
+
+int? _findEscapedDelimiter(String source, int from, String secondChar) {
+  var i = from;
+  while (i + 1 < source.length) {
+    final slash = source.indexOf('\\', i);
+    if (slash < 0 || slash + 1 >= source.length) return null;
+    if (source[slash + 1] == secondChar &&
+        _hasEvenPrecedingBackslashes(source, slash)) {
+      return slash;
+    }
+    i = slash + 1;
+  }
+  return null;
+}
+
+/// 区分块级公式 `\[...\]` 与转义的普通中括号（如 `\[1\]`、`\[问题\]`、`区间 \[a,b\]`）。
+bool _looksLikeDisplayMath(String source, int start, int end, String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return false;
+  // 跨多行的 `\[...\]` 必须独立成块且不含容器/代码块/卡片链接，防止单个转义 `\[` 跨行吞掉正文。
+  if (trimmed.contains('\n')) {
+    if (!_isStandaloneSpan(source, start, end)) return false;
+    if (trimmed.contains('\n:::') ||
+        trimmed.contains('\n```') ||
+        trimmed.contains('](card:') ||
+        trimmed.contains('](media:') ||
+        trimmed.contains('](mask:') ||
+        trimmed.contains('](audio:') ||
+        trimmed.contains('](tts:')) {
+      return false;
+    }
+    return true;
+  }
+  if (trimmed.contains('](') || trimmed.contains('`')) return false;
+  if (_displayMathSignal.hasMatch(trimmed)) return true;
+  if (_cjkChar.hasMatch(trimmed)) return false;
+  if (!_isStandaloneSpan(source, start, end)) return false;
+  return !RegExp(r'^\d+(?:\s*,\s*\d+)*$').hasMatch(trimmed);
+}
+
+typedef _MathMatch = ({String body, bool inline, int contentStart, int end});
+
+/// 匹配 Markdown / Obsidian / LaTeX 美元符公式：`$$...$$`（块级）与 `$...$`（行内，防货币误判）。
+_MathMatch? _matchDollarMath(String source, int pos) {
+  if (pos >= source.length ||
+      source[pos] != r'$' ||
+      !_hasEvenPrecedingBackslashes(source, pos)) {
+    return null;
+  }
+  if (pos + 1 < source.length && source[pos + 1] == r'$') {
+    var i = pos + 2;
+    while (i + 1 < source.length) {
+      final at = source.indexOf(r'$$', i);
+      if (at < 0) return null;
+      if (_hasEvenPrecedingBackslashes(source, at)) {
+        final body = source.substring(pos + 2, at);
+        if (body.trim().isEmpty) return null;
+        return (body: body, inline: false, contentStart: pos + 2, end: at + 2);
+      }
+      i = at + 2;
+    }
+    return null;
+  }
+  if (pos + 1 >= source.length || _isWhitespaceChar(source[pos + 1])) {
+    return null;
+  }
+  for (var i = pos + 1; i < source.length; i++) {
+    final ch = source[i];
+    if (ch == '\n' || ch == '\r') return null;
+    if (ch == r'$' && _hasEvenPrecedingBackslashes(source, i)) {
+      if (i + 1 < source.length && source[i + 1] == r'$') return null;
+      if (_isWhitespaceChar(source[i - 1])) return null;
+      if (i + 1 < source.length && _isAsciiDigit(source.codeUnitAt(i + 1))) {
+        return null;
+      }
+      final body = source.substring(pos + 1, i);
+      if (body.isEmpty) return null;
+      if (_isAsciiDigit(body.codeUnitAt(0)) &&
+          body.contains(' ') &&
+          !_inlineMathSignal.hasMatch(body)) {
+        return null;
+      }
+      return (body: body, inline: true, contentStart: pos + 1, end: i + 1);
+    }
+  }
+  return null;
+}
+
+/// 识别标准 LaTeX / Markdown / Anki 公式定界符：
+/// `$...$`、`$$...$$`、`\(...\)`、`\[...\]`、`[$]...[/$]`、`[$$]...[/$$]`、`[latex]...[/latex]`、`<anki-mathjax>...</anki-mathjax>`。
+_MathMatch? _matchMath(String source, int pos) {
+  if (pos >= source.length) return null;
+  final ch = source[pos];
+  if (ch == '\\' &&
+      pos + 1 < source.length &&
+      _hasEvenPrecedingBackslashes(source, pos)) {
+    final next = source[pos + 1];
+    if (next == '(') {
+      final close = _findEscapedDelimiter(source, pos + 2, ')');
+      if (close == null) return null;
+      return (
+        body: source.substring(pos + 2, close),
+        inline: true,
+        contentStart: pos + 2,
+        end: close + 2,
+      );
+    }
+    if (next == '[') {
+      final close = _findEscapedDelimiter(source, pos + 2, ']');
+      if (close == null) return null;
+      final body = source.substring(pos + 2, close);
+      if (!_looksLikeDisplayMath(source, pos, close + 2, body)) {
+        return null;
+      }
+      return (body: body, inline: false, contentStart: pos + 2, end: close + 2);
+    }
+  }
+  if (ch == r'$') {
+    return _matchDollarMath(source, pos);
+  }
+  if (ch == '[') {
+    final open = _ankiMathOpenTag.matchAsPrefix(source, pos);
+    if (open != null) {
+      final tag = open[1]!.toLowerCase();
+      final closeRe = switch (tag) {
+        r'$' => _ankiMathCloseDollar,
+        r'$$' => _ankiMathCloseDoubleDollar,
+        _ => _ankiMathCloseLatex,
+      };
+      final close = _findRegExpStartInSyntax(closeRe, source, open.end);
+      if (close < 0) return null;
+      return (
+        body: source.substring(open.end, close),
+        inline: tag == r'$',
+        contentStart: open.end,
+        end: close + tag.length + 3,
+      );
+    }
+  }
+  if (ch == '<') {
+    final open = _ankiMathjaxOpenTag.matchAsPrefix(source, pos);
+    if (open != null) {
+      const closeLen = '</anki-mathjax>'.length;
+      final close = _findRegExpStartInSyntax(
+        _ankiMathjaxCloseTag,
+        source,
+        open.end,
+      );
+      if (close < 0) return null;
+      final attrs = open[1] ?? '';
+      final isBlock = _ankiMathjaxBlockAttr.hasMatch(attrs);
+      return (
+        body: source.substring(open.end, close),
+        inline: !isBlock,
+        contentStart: open.end,
+        end: close + closeLen,
+      );
+    }
+  }
+  return null;
+}
+
+/// 在双花括号正文中按顶层 `::` 分段（忽略转义 `\::` 与嵌套 `{...}`）。
+List<String> _splitDoubleColonParts(String raw) {
+  final parts = <String>[];
+  var start = 0;
+  var braceDepth = 0;
+  for (var i = 0; i < raw.length; i++) {
+    final ch = raw[i];
+    if (ch == '\\' && i + 1 < raw.length) {
+      i++;
+      continue;
+    }
+    if (ch == '{') {
+      braceDepth++;
+      continue;
+    }
+    if (ch == '}' && braceDepth > 0) {
+      braceDepth--;
+      continue;
+    }
+    if (braceDepth == 0 &&
+        ch == ':' &&
+        i + 1 < raw.length &&
+        raw[i + 1] == ':') {
+      parts.add(raw.substring(start, i));
+      start = i + 2;
+      i++;
+    }
+  }
+  parts.add(raw.substring(start));
+  return parts;
+}
+
+/// 在双花括号表达式内查找配对的 `}}`（允许嵌套单层 `{...}` 与转义，但不可跨越空行）。
+int? _findDoubleBraceClose(String source, int bodyStart) {
+  var i = bodyStart;
+  var depth = 0;
+  while (i < source.length) {
+    final ch = source[i];
+    if (ch == '\\' && i + 1 < source.length) {
+      i += 2;
+      continue;
+    }
+    if (ch == '\n' && i + 1 < source.length && source[i + 1] == '\n') {
+      return null;
+    }
+    if (ch == '{') {
+      depth++;
+      i++;
+      continue;
+    }
+    if (ch == '}') {
+      if (depth == 0 && i + 1 < source.length && source[i + 1] == '}') {
+        return i;
+      }
+      if (depth > 0) depth--;
+      i++;
+      continue;
+    }
+    i++;
+  }
+  return null;
+}
+
+List<String> _splitTypeAnswers(String raw) {
+  final answers = <String>[];
+  final buf = StringBuffer();
+  for (var i = 0; i < raw.length; i++) {
+    final ch = raw[i];
+    if (ch == '\\' && i + 1 < raw.length) {
+      if (raw[i + 1] == '|') {
+        buf.write('|');
+      } else {
+        buf.write(ch);
+        buf.write(raw[i + 1]);
+      }
+      i++;
+      continue;
+    }
+    if (ch == '|') {
+      final item = _unescapeText(buf.toString()).trim();
+      if (item.isNotEmpty) answers.add(item);
+      buf.clear();
+      continue;
+    }
+    buf.write(ch);
+  }
+  final tail = _unescapeText(buf.toString()).trim();
+  if (tail.isNotEmpty) answers.add(tail);
+  return answers;
+}
+
+/// 匹配双花括号挖空或拼写题：
+/// - 拼写题：`{{type::答案1|答案2}}` / `{{type,case::答案::提示}}`
+/// - 分组挖空：`{{c1::答案}}` / `{{c1::答案::提示}}`
+/// - 快捷挖空：`{{答案}}` / `{{答案::提示}}`（默认第 1 组）
+({ContentNode node, int end})? _matchDoubleBrace(
+  String source,
+  int pos,
+  int base,
+  List<ContentIssue> issues,
+  List<ContentNode> Function(
+    String text,
+    int base,
+    List<ContentIssue> issues, {
+    bool allowBlock,
+  })
+  scan,
+) {
+  if (pos + 3 >= source.length ||
+      source[pos] != '{' ||
+      source[pos + 1] != '{' ||
+      !_hasEvenPrecedingBackslashes(source, pos)) {
+    return null;
+  }
+  // 跳过三个连续花括号 `{{{` 的第一个
+  if (pos + 2 < source.length && source[pos + 2] == '{') return null;
+
+  final bodyStart = pos + 2;
+  final closeAt = _findDoubleBraceClose(source, bodyStart);
+  if (closeAt == null) {
+    // 明确写出 `{{type::` 或 `{{cN::` 却忘记闭合时提示语法异常
+    final tail = source.substring(
+      bodyStart,
+      bodyStart + 16 < source.length ? bodyStart + 16 : source.length,
+    );
+    if (RegExp(r'^(?:type\b|c\d+::)', caseSensitive: false).hasMatch(tail)) {
+      issues.add(ContentIssue(base + pos, '双花括号语法缺少结束 }}，已保留原文'));
+    }
+    return null;
+  }
+
+  final rawInner = source.substring(bodyStart, closeAt);
+  if (rawInner.trim().isEmpty) return null;
+  final parts = _splitDoubleColonParts(rawInner);
+
+  // 1. 拼写题：{{type[,case]::答案1|答案2[::提示]}}
+  if (parts.length >= 2) {
+    final typeHead = _typeHeaderRe.firstMatch(parts[0].trim());
+    if (typeHead != null) {
+      final flagsRaw = typeHead[1] ?? '';
+      final flags = flagsRaw.isEmpty
+          ? const <String>[]
+          : flagsRaw
+                .toLowerCase()
+                .split(RegExp(r'[,\s]+'))
+                .where((e) => e.isNotEmpty)
+                .toList();
+      final caseSensitive = flags.contains('case');
+      final answers = _splitTypeAnswers(parts[1]);
+      final hint = parts.length >= 3
+          ? _unescapeText(parts.sublist(2).join('::')).trim()
+          : '';
+      if (answers.isEmpty) {
+        issues.add(ContentIssue(base + pos, '拼写题缺少标准答案，已保留原文'));
+        return (
+          node: ContentNode(
+            'unsupported',
+            source.substring(pos, closeAt + 2),
+            base + pos,
+          ),
+          end: closeAt + 2,
+        );
+      }
+      final params = <String>[
+        if (hint.isNotEmpty) 'hint/$hint',
+        if (caseSensitive) 'case',
+      ];
+      return (
+        node: ContentNode(
+          'Type',
+          answers.first,
+          base + pos,
+          params: params,
+          typeQuestion: TypeQuestion(
+            answers: answers,
+            hint: hint.isEmpty ? null : hint,
+            caseSensitive: caseSensitive,
+          ),
+        ),
+        end: closeAt + 2,
+      );
+    }
+  }
+
+  // 2. 分组挖空：{{cN::答案[::提示]}}
+  if (parts.length >= 2) {
+    final groupMatch = _clozeGroupPrefix.firstMatch(parts[0].trim());
+    if (groupMatch != null) {
+      final groupNum = int.tryParse(groupMatch[1]!) ?? 0;
+      if (groupNum <= 0) {
+        issues.add(ContentIssue(base + pos, '挖空编号应为正整数'));
+      }
+      final group = groupNum > 0 ? '$groupNum' : '1';
+      final body = parts[1];
+      if (body.trim().isEmpty) return null;
+      final hint = parts.length >= 3
+          ? _unescapeText(parts.sublist(2).join('::')).trim()
+          : null;
+      final contentOffset = bodyStart + parts[0].length + 2;
+      final params = <String>[
+        group,
+        if (hint != null && hint.isNotEmpty) 'hint/$hint',
+      ];
+      return (
+        node: ContentNode(
+          'F',
+          _unescapeText(body),
+          base + pos,
+          params: params,
+          children: scan(body, base + contentOffset, issues, allowBlock: false),
+        ),
+        end: closeAt + 2,
+      );
+    }
+  }
+
+  // 3. 极简挖空：{{答案}} 或 {{答案::提示}}（默认第 1 组）
+  final body = parts[0];
+  if (body.trim().isEmpty) return null;
+  final hint = parts.length >= 2
+      ? _unescapeText(parts.sublist(1).join('::')).trim()
+      : null;
+  final params = <String>[
+    '1',
+    if (hint != null && hint.isNotEmpty) 'hint/$hint',
+  ];
+  return (
+    node: ContentNode(
+      'F',
+      _unescapeText(body),
+      base + pos,
+      params: params,
+      children: scan(body, base + bodyStart, issues, allowBlock: false),
+    ),
+    end: closeAt + 2,
+  );
+}
+
+/// 在单行括号标签内寻找未转义的闭合 `]`。
+int? _findLineClosingBracket(String source, int from) {
+  var depth = 0;
+  for (var i = from; i < source.length; i++) {
+    final ch = source[i];
+    if (ch == '\n' || ch == '\r') return null;
+    if (ch == '\\' && i + 1 < source.length) {
+      i++;
+      continue;
+    }
+    if (ch == '[') {
+      depth++;
+    } else if (ch == ']') {
+      if (depth == 0) return i;
+      depth--;
+    }
+  }
+  return null;
+}
+
+/// 在单行圆括号目标内寻找未转义的闭合 `)`（允许平衡的内部圆括号，如链接 URL）。
+int? _findLineClosingParen(String source, int from) {
+  var depth = 0;
+  for (var i = from; i < source.length; i++) {
+    final ch = source[i];
+    if (ch == '\n' || ch == '\r') return null;
+    if (ch == '\\' && i + 1 < source.length) {
+      i++;
+      continue;
+    }
+    if (ch == '(') {
+      depth++;
+    } else if (ch == ')') {
+      if (depth == 0) return i;
+      depth--;
+    }
+  }
+  return null;
+}
+
+/// 解析 `tts:<lang>[@<speed>][?voices=<v1|v2>]` 参数。
+List<String> _parseTtsSpec(String rawSpec) {
+  var spec = rawSpec.trim();
+  String? voices;
+  final queryIdx = spec.indexOf('?');
+  if (queryIdx >= 0) {
+    final query = spec.substring(queryIdx + 1);
+    spec = spec.substring(0, queryIdx).trim();
+    for (final part in query.split('&')) {
+      if (part.startsWith('voices=')) {
+        final rawVoices = part.substring(7).trim();
+        if (rawVoices.isNotEmpty) {
+          voices = rawVoices
+              .split('|')
+              .map((v) {
+                try {
+                  return Uri.decodeComponent(v);
+                } catch (_) {
+                  return v;
+                }
+              })
+              .join('|');
+        }
+      }
+    }
+  }
+  String lang = spec;
+  String? speed;
+  final atIdx = spec.lastIndexOf('@');
+  if (atIdx >= 0) {
+    final candidateSpeed = spec.substring(atIdx + 1).trim();
+    if (double.tryParse(candidateSpeed) != null) {
+      lang = spec.substring(0, atIdx).trim();
+      speed = candidateSpeed;
+    }
+  }
+  if (lang.isEmpty) lang = 'auto';
+  return [
+    'lang/$lang',
+    if (speed != null && speed.isNotEmpty) 'speed/$speed',
+    if (voices != null && voices.isNotEmpty) 'voices/$voices',
+  ];
+}
+
+/// 匹配资源/媒体语法 `![label](media:|mask:|audio:|tts:...)`。
+_MdInlineMatch? _matchMediaSyntax(
+  String source,
+  int pos,
+  int base,
+  List<ContentIssue> issues,
+) {
+  if (pos + 6 >= source.length ||
+      source[pos] != '!' ||
+      source[pos + 1] != '[' ||
+      !_hasEvenPrecedingBackslashes(source, pos)) {
+    return null;
+  }
+  final closeBracket = _findLineClosingBracket(source, pos + 2);
+  if (closeBracket == null ||
+      closeBracket + 1 >= source.length ||
+      source[closeBracket + 1] != '(') {
+    return null;
+  }
+  final closeParen = _findLineClosingParen(source, closeBracket + 2);
+  if (closeParen == null) return null;
+
+  final label = _unescapeText(source.substring(pos + 2, closeBracket));
+  final target = source.substring(closeBracket + 2, closeParen).trim();
+  final colon = target.indexOf(':');
+  if (colon <= 0) return null;
+  final scheme = target.substring(0, colon).toLowerCase();
+  final rest = target.substring(colon + 1);
+  final end = closeParen + 1;
+
+  switch (scheme) {
+    case 'media':
+      final id = rest.trim();
+      if (id.isEmpty) {
+        issues.add(ContentIssue(base + pos, '图片缺少媒体编号，已保留原文'));
+        return (
+          node: ContentNode(
+            'unsupported',
+            source.substring(pos, end),
+            base + pos,
+          ),
+          end: end,
+        );
+      }
+      return (
+        node: ContentNode('Pic', label, base + pos, params: ['id/$id']),
+        end: end,
+      );
+    case 'mask':
+      final hash = rest.indexOf('#');
+      final id = (hash >= 0 ? rest.substring(0, hash) : rest).trim();
+      final body = hash >= 0 ? rest.substring(hash + 1).trim() : '';
+      final parsedMask = ImageMaskData.parse(
+        params: [if (id.isNotEmpty) 'id/$id'],
+        body: body,
+      );
+      if (parsedMask.data == null) {
+        issues.add(
+          ContentIssue(base + pos, parsedMask.error ?? '图片遮挡语法异常，已保留原文'),
+        );
+        return (
+          node: ContentNode(
+            'unsupported',
+            source.substring(pos, end),
+            base + pos,
+          ),
+          end: end,
+        );
+      }
+      return (
+        node: ContentNode(
+          'Mask',
+          body,
+          base + pos,
+          params: ['id/$id'],
+          mask: parsedMask.data,
+        ),
+        end: end,
+      );
+    case 'audio':
+      final id = rest.trim();
+      if (id.isEmpty) {
+        issues.add(ContentIssue(base + pos, '音频缺少媒体编号，已保留原文'));
+        return (
+          node: ContentNode(
+            'unsupported',
+            source.substring(pos, end),
+            base + pos,
+          ),
+          end: end,
+        );
+      }
+      return (
+        node: ContentNode('Audio', label, base + pos, params: ['id/$id']),
+        end: end,
+      );
+    case 'tts':
+      if (label.trim().isEmpty) {
+        issues.add(ContentIssue(base + pos, '朗读项缺少朗读文本，已保留原文'));
+        return (
+          node: ContentNode(
+            'unsupported',
+            source.substring(pos, end),
+            base + pos,
+          ),
+          end: end,
+        );
+      }
+      return (
+        node: ContentNode(
+          'Speak',
+          label.trim(),
+          base + pos,
+          params: _parseTtsSpec(rest),
+        ),
+        end: end,
+      );
+    default:
+      return null;
+  }
+}
+
+/// 匹配行首容器块：`:::choice` / `:::match` / `:::center` / `:::right` … `:::`。
+_MdBlockMatch? _matchContainerBlock(
+  String source,
+  int pos,
+  int base,
+  List<ContentIssue> issues,
+  List<ContentNode> Function(
+    String text,
+    int base,
+    List<ContentIssue> issues, {
+    bool allowBlock,
+  })
+  scan,
+  ChoiceQuestion? Function(
+    String raw,
+    List<String> params,
+    int base,
+    List<ContentIssue> issues,
+  )
+  parseChoice,
+  MatchQuestion? Function(
+    String raw,
+    List<String> params,
+    int base,
+    List<ContentIssue> issues,
+  )
+  parseMatch,
+) {
+  if (pos > 0 && source[pos - 1] != '\n') return null;
+  final nl = source.indexOf('\n', pos);
+  final lineEnd = nl < 0 ? source.length : nl;
+  final firstLine = source.substring(pos, lineEnd);
+  final open = _containerOpen.firstMatch(firstLine);
+  if (open == null) return null;
+
+  final kind = open[1]!.toLowerCase();
+  final rawParams = (open[2] ?? '').trim();
+  final params = rawParams.isEmpty
+      ? const <String>[]
+      : rawParams
+            .toLowerCase()
+            .split(RegExp(r'[\s,]+'))
+            .where((e) => e.isNotEmpty)
+            .toList();
+
+  // 查找匹配的闭合 `:::` 行
+  var cursor = nl < 0 ? source.length : nl + 1;
+  final bodyStart = cursor;
+  int? closeLineStart;
+  var afterClose = source.length;
+  while (cursor < source.length) {
+    final nextNl = source.indexOf('\n', cursor);
+    final nextEnd = nextNl < 0 ? source.length : nextNl;
+    final line = source.substring(cursor, nextEnd);
+    if (_containerClose.hasMatch(line)) {
+      closeLineStart = cursor;
+      afterClose = nextNl < 0 ? source.length : nextNl + 1;
+      break;
+    }
+    if (nextNl < 0) break;
+    cursor = nextNl + 1;
+  }
+
+  if (closeLineStart == null) {
+    issues.add(ContentIssue(base + pos, '容器块 :::$kind 缺少结束 :::，已保留原文'));
+    final end = nl < 0 ? source.length : nl + 1;
+    return (node: ContentNode('unsupported', firstLine, base + pos), end: end);
+  }
+
+  final rawBody = closeLineStart > bodyStart
+      ? source
+            .substring(bodyStart, closeLineStart)
+            .replaceFirst(RegExp(r'\n$'), '')
+      : '';
+  final fullSource = source.substring(pos, afterClose).trimRight();
+
+  if (kind == 'choice') {
+    final choice = parseChoice(rawBody, params, base + bodyStart, issues);
+    return (
+      node: ContentNode(
+        choice == null ? 'unsupported' : 'Choice',
+        choice == null ? fullSource : _unescapeText(rawBody),
+        base + pos,
+        params: params,
+        choice: choice,
+      ),
+      end: afterClose,
+    );
+  }
+  if (kind == 'match') {
+    final match = parseMatch(rawBody, params, base + bodyStart, issues);
+    return (
+      node: ContentNode(
+        match == null ? 'unsupported' : 'Match',
+        match == null ? fullSource : _unescapeText(rawBody),
+        base + pos,
+        params: params,
+        matchQuestion: match,
+      ),
+      end: afterClose,
+    );
+  }
+  if (kind == 'center' || kind == 'right') {
+    final trimmedBody = rawBody.trim();
+    return (
+      node: ContentNode(
+        'P',
+        _unescapeText(trimmedBody),
+        base + pos,
+        params: [kind],
+        children: scan(
+          trimmedBody,
+          base + bodyStart,
+          issues,
+          allowBlock: false,
+        ),
+      ),
+      end: afterClose,
+    );
+  }
+
+  issues.add(ContentIssue(base + pos, '容器块 :::$kind 暂不支持，已保留源码'));
+  return (
+    node: ContentNode('unsupported', fullSource, base + pos),
+    end: afterClose,
+  );
 }
 
 /// 匹配行首 Markdown 块级结构：标题 `#..####`、引用块 `> `、无序列表 `- / * / +`、有序列表 `1. `。
@@ -497,7 +1456,7 @@ _MdBlockMatch? _matchMarkdownBlock(
       return (
         node: ContentNode(
           'P',
-          body,
+          _unescapeText(body),
           base + pos,
           params: ['H$level'],
           children: scan(body, base + bodyStart, issues, allowBlock: false),
@@ -528,7 +1487,7 @@ _MdBlockMatch? _matchMarkdownBlock(
     return (
       node: ContentNode(
         'Quote',
-        joined,
+        _unescapeText(joined),
         base + pos,
         children: scan(joined, base + pos, issues, allowBlock: false),
       ),
@@ -548,7 +1507,7 @@ _MdBlockMatch? _matchMarkdownBlock(
     return (
       node: ContentNode(
         'P',
-        body,
+        _unescapeText(body),
         base + pos,
         params: ['L', if (indent > 0) 'I$indent'],
         children: scan(body, base + bodyStart, issues, allowBlock: false),
@@ -567,7 +1526,7 @@ _MdBlockMatch? _matchMarkdownBlock(
     return (
       node: ContentNode(
         'P',
-        body,
+        _unescapeText(body),
         base + pos,
         params: ['OL/$number', if (indent > 0) 'I$indent'],
         children: scan(body, base + bodyStart, issues, allowBlock: false),
@@ -578,17 +1537,9 @@ _MdBlockMatch? _matchMarkdownBlock(
   return null;
 }
 
-bool _isWordBoundaryChar(String ch) {
-  final cu = ch.codeUnitAt(0);
-  final asciiWord =
-      (cu >= 48 && cu <= 57) ||
-      (cu >= 65 && cu <= 90) ||
-      (cu >= 97 && cu <= 122) ||
-      cu == 95;
-  return !asciiWord;
-}
-
-/// 匹配行内 Markdown：`code`、`**加粗**`、`*斜体*`、`~~删除线~~`、`==高亮==`、`[文字](https://...)`。
+/// 匹配行内 Markdown 及扩展：
+/// `` `code` ``、`***粗斜体***`、`**加粗**`、`*斜体*`、`~~删除线~~`、`==高亮==`、`++下划线++`、
+/// `^上标^`、`~下标~`、`[文字]{颜色属性}`、`[文字](card:id)`、`[文字](https://...)`。
 _MdInlineMatch? _matchMarkdownInline(
   String source,
   int pos,
@@ -621,12 +1572,54 @@ _MdInlineMatch? _matchMarkdownInline(
     return null;
   }
 
-  // 2. 双字符定界符：**加粗** / ~~删除线~~ / ==高亮==
-  if ((ch == '*' || ch == '~' || ch == '=') &&
+  // 2. 粗斜体：***text***
+  if (ch == '*' &&
+      pos + 5 < source.length &&
+      source[pos + 1] == '*' &&
+      source[pos + 2] == '*' &&
+      source[pos + 3] != '*' &&
+      !_isWhitespaceChar(source[pos + 3])) {
+    final nl = source.indexOf('\n', pos + 3);
+    var search = pos + 3;
+    while (search < source.length) {
+      final close = source.indexOf('***', search);
+      if (close < 0 || (nl >= 0 && close > nl)) break;
+      if (_hasEvenPrecedingBackslashes(source, close) &&
+          !_isWhitespaceChar(source[close - 1])) {
+        final inner = source.substring(pos + 3, close);
+        if (inner.isNotEmpty) {
+          final children = scan(
+            inner,
+            base + pos + 3,
+            issues,
+            allowBlock: false,
+          );
+          return (
+            node: ContentNode(
+              'T',
+              children.map(ParsedContent._plain).join(),
+              base + pos,
+              params: const ['B', 'I'],
+              children: children,
+            ),
+            end: close + 3,
+          );
+        }
+      }
+      search = close + 1;
+    }
+  }
+
+  // 3. 双字符定界符：**加粗** / ~~删除线~~ / ==高亮== / ++下划线++
+  if ((ch == '*' || ch == '~' || ch == '=' || ch == '+') &&
       pos + 3 < source.length &&
       source[pos + 1] == ch &&
       source[pos + 2] != ch &&
       !_isWhitespaceChar(source[pos + 2])) {
+    // 防止 `C++`、`g++`、`i++` 误触发下划线
+    if (ch == '+' && pos > 0 && _isAsciiAlphaNum(source.codeUnitAt(pos - 1))) {
+      return null;
+    }
     final delim = '$ch$ch';
     final nl = source.indexOf('\n', pos + 2);
     var search = pos + 2;
@@ -640,6 +1633,7 @@ _MdInlineMatch? _matchMarkdownInline(
           final param = switch (ch) {
             '*' => 'B',
             '~' => 'S',
+            '+' => 'U',
             _ => 'mark',
           };
           final children = scan(
@@ -665,7 +1659,7 @@ _MdInlineMatch? _matchMarkdownInline(
     return null;
   }
 
-  // 3. 斜体：*斜体*（避开乘号空格与单词中星号）
+  // 4. 斜体：*斜体*（避开乘号空格与单词中星号）
   if (ch == '*' &&
       pos + 2 < source.length &&
       source[pos + 1] != '*' &&
@@ -707,27 +1701,117 @@ _MdInlineMatch? _matchMarkdownInline(
     return null;
   }
 
-  // 4. Markdown 链接：[文字](https://...)
-  if (ch == '[' &&
-      !source.startsWith('[Type#', pos) &&
-      _syntaxHeader.matchAsPrefix(source, pos) == null) {
-    final closeBracket = source.indexOf(']', pos + 1);
-    final nl = source.indexOf('\n', pos + 1);
-    if (closeBracket > pos + 1 &&
-        (nl < 0 || closeBracket < nl) &&
-        closeBracket + 1 < source.length &&
-        source[closeBracket + 1] == '(') {
-      final closeParen = source.indexOf(')', closeBracket + 2);
-      if (closeParen > closeBracket + 2 && (nl < 0 || closeParen < nl)) {
-        final label = source.substring(pos + 1, closeBracket).trim();
-        final url = source.substring(closeBracket + 2, closeParen).trim();
-        if (label.isNotEmpty &&
-            (url.startsWith('http://') || url.startsWith('https://')) &&
-            !url.contains(' ')) {
+  // 5. 上标 `^2^` 与下标 `~2~`（Pandoc 规则：内部非空且不含空白，避开 `~~` 与 `10~20 天，3~5 分`）
+  if ((ch == '^' || ch == '~') &&
+      pos + 2 < source.length &&
+      source[pos + 1] != ch &&
+      !_isWhitespaceChar(source[pos + 1])) {
+    for (var i = pos + 1; i < source.length; i++) {
+      final c = source[i];
+      if (_isWhitespaceChar(c)) break;
+      if (c == '\\' && i + 1 < source.length) {
+        i++;
+        continue;
+      }
+      if (c == ch) {
+        if (i > pos + 1 && (i + 1 >= source.length || source[i + 1] != ch)) {
+          final inner = source.substring(pos + 1, i);
+          if (inner.isNotEmpty) {
+            return (
+              node: ContentNode(
+                'T',
+                _unescapeText(inner),
+                base + pos,
+                params: [ch == '^' ? 'up' : 'down'],
+              ),
+              end: i + 1,
+            );
+          }
+        }
+        break;
+      }
+    }
+    return null;
+  }
+
+  // 6. 方括号结构：`[文字](card:ID)`、`[文字](https://...)`、`[文字]{颜色属性}`
+  if (ch == '[') {
+    final closeBracket = _findLineClosingBracket(source, pos + 1);
+    if (closeBracket == null || closeBracket + 1 >= source.length) return null;
+    final nextChar = source[closeBracket + 1];
+
+    // 6a. 卡片引用或网页链接 `[label](...)`
+    if (nextChar == '(') {
+      final closeParen = _findLineClosingParen(source, closeBracket + 2);
+      if (closeParen == null) return null;
+      final label = _unescapeText(source.substring(pos + 1, closeBracket));
+      final target = source.substring(closeBracket + 2, closeParen).trim();
+      if (target.toLowerCase().startsWith('card:')) {
+        final id = target.substring(5).trim();
+        if (id.isEmpty) {
+          issues.add(ContentIssue(base + pos, '卡片引用缺少目标编号，已保留原文'));
           return (
-            node: ContentNode('T', label, base + pos, params: ['link/$url']),
+            node: ContentNode(
+              'unsupported',
+              source.substring(pos, closeParen + 1),
+              base + pos,
+            ),
             end: closeParen + 1,
           );
+        }
+        return (
+          node: ContentNode(
+            'Ref',
+            label.trim(),
+            base + pos,
+            params: ['id/$id'],
+          ),
+          end: closeParen + 1,
+        );
+      }
+      if (label.trim().isNotEmpty &&
+          (target.startsWith('http://') || target.startsWith('https://')) &&
+          !target.contains(' ')) {
+        return (
+          node: ContentNode(
+            'T',
+            label.trim(),
+            base + pos,
+            params: ['link/$target'],
+          ),
+          end: closeParen + 1,
+        );
+      }
+      return null;
+    }
+
+    // 6b. 彩色文字 / 背景高亮 `[文字]{#e53935}` / `[文字]{bg=#fff59d}` / `[文字]{red}`
+    if (nextChar == '{') {
+      final nl = source.indexOf('\n', closeBracket + 2);
+      final closeBrace = source.indexOf('}', closeBracket + 2);
+      if (closeBrace > closeBracket + 2 && (nl < 0 || closeBrace < nl)) {
+        final attrsRaw = source.substring(closeBracket + 2, closeBrace);
+        final colorParams = _parseColorAttributes(attrsRaw);
+        if (colorParams != null) {
+          final inner = source.substring(pos + 1, closeBracket);
+          if (inner.isNotEmpty) {
+            final children = scan(
+              inner,
+              base + pos + 1,
+              issues,
+              allowBlock: false,
+            );
+            return (
+              node: ContentNode(
+                'T',
+                children.map(ParsedContent._plain).join(),
+                base + pos,
+                params: colorParams,
+                children: children,
+              ),
+              end: closeBrace + 1,
+            );
+          }
         }
       }
     }
@@ -749,7 +1833,6 @@ _FencedCodeMatch? _matchFencedCode(String source, int pos) {
   final fenceChar = fence[0];
   final fenceLen = fence.length;
   final info = (open[2] ?? '').trim();
-  // 反引号围栏的 info 字符串不能包含反引号（避免误伤行内多反引号代码）。
   if (fenceChar == '`' && info.contains('`')) return null;
 
   var cursor = lineEnd + 1;
@@ -878,356 +1961,48 @@ _RawTableMatch? _matchMarkdownTable(String source, int pos) {
   return (headers: headerCells, alignments: alignments, rows: rows, end: end);
 }
 
-List<String> _splitTypeAnswers(String raw) {
-  final answers = <String>[];
+bool _isEscapableSyntaxChar(int cu) =>
+    cu == 0x5c || // \
+    cu == 0x5b || // [
+    cu == 0x5d || // ]
+    cu == 0x7b || // {
+    cu == 0x7d || // }
+    cu == 0x24 || // $
+    cu == 0x2a || // *
+    cu == 0x60 || // `
+    cu == 0x7e || // ~
+    cu == 0x5e || // ^
+    cu == 0x2b || // +
+    cu == 0x3d || // =
+    cu == 0x3a || // :
+    cu == 0x23 || // #
+    cu == 0x3e || // >
+    cu == 0x2d || // -
+    cu == 0x21 || // !
+    cu == 0x7c || // |
+    cu == 0x2e; // .
+
+/// 单趟反转义普通文本中的语法转义符，保留非语法反斜杠（如 Windows 路径 `C:\Users`）。
+String _unescapeText(String text) {
+  if (!text.contains(r'\')) return text;
   final buf = StringBuffer();
-  for (var i = 0; i < raw.length; i++) {
-    final ch = raw[i];
-    if (ch == '\\' && i + 1 < raw.length && raw[i + 1] == '|') {
-      buf.write('|');
-      i++;
-      continue;
-    }
-    if (ch == '|') {
-      final item = buf.toString().trim();
-      if (item.isNotEmpty) answers.add(item);
-      buf.clear();
-      continue;
-    }
-    buf.write(ch);
-  }
-  final tail = buf.toString().trim();
-  if (tail.isNotEmpty) answers.add(tail);
-  return answers;
-}
-
-typedef _MathMatch = ({String body, bool inline, int contentStart, int end});
-
-typedef _ClozeMatch = ({
-  String group,
-  String body,
-  String? hint,
-  int bodyStart,
-  int end,
-});
-
-bool _hasEvenPrecedingBackslashes(String source, int index) {
-  var count = 0;
-  for (var i = index - 1; i >= 0 && source[i] == '\\'; i--) {
-    count++;
-  }
-  return count.isEven;
-}
-
-bool _isWhitespaceChar(String ch) =>
-    ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
-
-bool _isAsciiDigit(int codeUnit) => codeUnit >= 0x30 && codeUnit <= 0x39;
-
-bool _isStandaloneSpan(String source, int start, int end) {
-  final lineStart = source.lastIndexOf('\n', start == 0 ? 0 : start - 1);
-  final before = source.substring(lineStart < 0 ? 0 : lineStart + 1, start);
-  final lineEnd = source.indexOf('\n', end);
-  final after = source.substring(end, lineEnd < 0 ? source.length : lineEnd);
-  return before.trim().isEmpty && after.trim().isEmpty;
-}
-
-int? _findEscapedDelimiter(String source, int from, String secondChar) {
-  var i = from;
-  while (i + 1 < source.length) {
-    final slash = source.indexOf('\\', i);
-    if (slash < 0 || slash + 1 >= source.length) return null;
-    if (source[slash + 1] == secondChar &&
-        _hasEvenPrecedingBackslashes(source, slash)) {
-      return slash;
-    }
-    i = slash + 1;
-  }
-  return null;
-}
-
-/// 查找被转义的方括号公式 `\[E#...#...\]` 的配对结束 `\]`，支持内部嵌套的 `\[` / `\]` 与 `[` / `]`。
-int? _findEscapedClosingBracket(String source, int contentStart) {
-  var i = contentStart;
-  var depth = 1;
-  while (i < source.length) {
-    final ch = source[i];
-    if (ch == '\\' && i + 1 < source.length) {
-      final next = source[i + 1];
-      if (next == '[') {
-        depth++;
-        i += 2;
+  final len = text.length;
+  for (var i = 0; i < len; i++) {
+    final cu = text.codeUnitAt(i);
+    if (cu == 0x5c && i + 1 < len) {
+      final next = text.codeUnitAt(i + 1);
+      if (_isEscapableSyntaxChar(next)) {
+        buf.writeCharCode(next);
+        i++;
         continue;
       }
-      if (next == ']') {
-        depth--;
-        if (depth == 0) return i;
-        i += 2;
-        continue;
-      }
-      i += 2;
-      continue;
     }
-    if (ch == '[') {
-      depth++;
-    } else if (ch == ']' && depth > 1) {
-      depth--;
-    }
-    i++;
+    buf.writeCharCode(cu);
   }
-  return null;
+  return buf.toString();
 }
 
-/// 匹配已导入卡片中被误转义的方括号公式 `\[E#...#...\]`，同时避开教程示例（如“公式写成 \[E##...\]”）。
-_MathMatch? _matchEscapedBracketFormula(String source, int pos) {
-  if (pos + 4 >= source.length ||
-      source[pos] != '\\' ||
-      source[pos + 1] != '[' ||
-      !_hasEvenPrecedingBackslashes(source, pos)) {
-    return null;
-  }
-  final header = _escapedBracketFormulaHeader.matchAsPrefix(source, pos + 2);
-  if (header == null) return null;
-  final lineStart = source.lastIndexOf('\n', pos == 0 ? 0 : pos - 1);
-  final prefix = source.substring(lineStart < 0 ? 0 : lineStart + 1, pos);
-  if (_docExampleCue.hasMatch(prefix)) return null;
-  final close = _findEscapedClosingBracket(source, header.end);
-  if (close == null) return null;
-  final rawBody = source
-      .substring(header.end, close)
-      .replaceAll(r'\[', '[')
-      .replaceAll(r'\]', ']');
-  if (rawBody.trim().isEmpty) return null;
-  final params = header[1]!.isEmpty ? const <String>[] : header[1]!.split(',');
-  final end = close + 2;
-  final inline = params.contains('inline')
-      ? true
-      : params.contains('block')
-      ? false
-      : !rawBody.contains('\n') && !_isStandaloneSpan(source, pos, end);
-  return (body: rawBody, inline: inline, contentStart: header.end, end: end);
-}
-
-/// 区分 Anki 块级公式 `\[...\]` 与转义的普通中括号（如 `\[1\]`、`\[问题\]`、`区间 \[a,b\]`、`\[T#B#...\]`）。
-bool _looksLikeAnkiDisplayMath(String source, int start, int end, String raw) {
-  final trimmed = raw.trim();
-  if (trimmed.isEmpty) return false;
-  if (_mecardHeaderBody.hasMatch(trimmed)) return false;
-  if (_displayMathSignal.hasMatch(trimmed)) return true;
-  if (trimmed.contains('\n')) return true;
-  if (_cjkChar.hasMatch(trimmed)) return false;
-  // 独占一行的非纯数字表达式（例如 `\[f(x)\]`、`\[x\]`）视为块级公式；
-  // 行内如 `区间 \[a,b\]` 或 `\[1\]` 保留为字面中括号以兼容既有转义语法。
-  if (!_isStandaloneSpan(source, start, end)) return false;
-  return !RegExp(r'^\d+(?:\s*,\s*\d+)*$').hasMatch(trimmed);
-}
-
-/// 匹配 Markdown / Obsidian / LaTeX 美元符公式：`$$...$$`（块级）与 `$...$`（行内，防货币误判）。
-_MathMatch? _matchDollarMath(String source, int pos) {
-  if (pos >= source.length ||
-      source[pos] != r'$' ||
-      !_hasEvenPrecedingBackslashes(source, pos)) {
-    return null;
-  }
-  // 块级公式：$$...$$
-  if (pos + 1 < source.length && source[pos + 1] == r'$') {
-    var i = pos + 2;
-    while (i + 1 < source.length) {
-      final at = source.indexOf(r'$$', i);
-      if (at < 0) return null;
-      if (_hasEvenPrecedingBackslashes(source, at)) {
-        final body = source.substring(pos + 2, at);
-        if (body.trim().isEmpty) return null;
-        return (body: body, inline: false, contentStart: pos + 2, end: at + 2);
-      }
-      i = at + 2;
-    }
-    return null;
-  }
-  // 行内公式：$...$（遵循 Pandoc/Obsidian 规则：开 $ 后、闭 $ 前均不能为空白，不跨行，闭 $ 后不紧跟数字）
-  if (pos + 1 >= source.length || _isWhitespaceChar(source[pos + 1])) {
-    return null;
-  }
-  for (var i = pos + 1; i < source.length; i++) {
-    final ch = source[i];
-    if (ch == '\n' || ch == '\r') return null;
-    if (ch == r'$' && _hasEvenPrecedingBackslashes(source, i)) {
-      if (i + 1 < source.length && source[i + 1] == r'$') return null;
-      if (_isWhitespaceChar(source[i - 1])) return null;
-      if (i + 1 < source.length && _isAsciiDigit(source.codeUnitAt(i + 1))) {
-        return null;
-      }
-      final body = source.substring(pos + 1, i);
-      if (body.isEmpty) return null;
-      // 避免 "$50 off" 这类数字开头且无数学符号的英文短语被误判为公式
-      if (_isAsciiDigit(body.codeUnitAt(0)) &&
-          body.contains(' ') &&
-          !_inlineMathSignal.hasMatch(body)) {
-        return null;
-      }
-      return (body: body, inline: true, contentStart: pos + 1, end: i + 1);
-    }
-  }
-  return null;
-}
-
-/// 识别 Anki / Markdown / Obsidian / 兼容公式定界符：
-/// `\(...\)`、`\[...\]`、`[$]...[/$]`、`[$$]...[/$$]`、`[latex]...[/latex]`、
-/// `$$...$$`、`$...$`、`<anki-mathjax>...</anki-mathjax>` 以及误转义的 `\[E#...#...\]`。
-_MathMatch? _matchMath(String source, int pos) {
-  if (pos >= source.length) return null;
-  final ch = source[pos];
-  if (ch == '\\' &&
-      pos + 1 < source.length &&
-      _hasEvenPrecedingBackslashes(source, pos)) {
-    final next = source[pos + 1];
-    if (next == '(') {
-      final close = _findEscapedDelimiter(source, pos + 2, ')');
-      if (close == null) return null;
-      return (
-        body: source.substring(pos + 2, close),
-        inline: true,
-        contentStart: pos + 2,
-        end: close + 2,
-      );
-    }
-    if (next == '[') {
-      final escapedBracket = _matchEscapedBracketFormula(source, pos);
-      if (escapedBracket != null) return escapedBracket;
-      final close = _findEscapedDelimiter(source, pos + 2, ']');
-      if (close == null) return null;
-      final body = source.substring(pos + 2, close);
-      if (!_looksLikeAnkiDisplayMath(source, pos, close + 2, body)) {
-        return null;
-      }
-      return (body: body, inline: false, contentStart: pos + 2, end: close + 2);
-    }
-  }
-  if (ch == r'$') {
-    return _matchDollarMath(source, pos);
-  }
-  if (ch == '[') {
-    final open = _ankiMathOpenTag.matchAsPrefix(source, pos);
-    if (open != null) {
-      final tag = open[1]!.toLowerCase();
-      final closeRe = switch (tag) {
-        r'$' => _ankiMathCloseDollar,
-        r'$$' => _ankiMathCloseDoubleDollar,
-        _ => _ankiMathCloseLatex,
-      };
-      final close = _findRegExpStartInSyntax(closeRe, source, open.end);
-      if (close < 0) return null;
-      return (
-        body: source.substring(open.end, close),
-        inline: tag == r'$',
-        contentStart: open.end,
-        end: close + tag.length + 3,
-      );
-    }
-  }
-  if (ch == '<') {
-    final open = _ankiMathjaxOpenTag.matchAsPrefix(source, pos);
-    if (open != null) {
-      const closeLen = '</anki-mathjax>'.length;
-      final close = _findRegExpStartInSyntax(
-        _ankiMathjaxCloseTag,
-        source,
-        open.end,
-      );
-      if (close < 0) return null;
-      final attrs = open[1] ?? '';
-      final isBlock = _ankiMathjaxBlockAttr.hasMatch(attrs);
-      return (
-        body: source.substring(open.end, close),
-        inline: !isBlock,
-        contentStart: open.end,
-        end: close + closeLen,
-      );
-    }
-  }
-  return null;
-}
-
-/// 识别原生 Anki 挖空语法：`{{c1::答案}}` 与 `{{c1::答案::提示}}`。
-_ClozeMatch? _matchAnkiCloze(String source, int pos) {
-  if (pos + 6 >= source.length || source[pos] != '{') return null;
-  final header = _ankiClozeHeader.matchAsPrefix(source, pos);
-  if (header == null) return null;
-  var i = header.end;
-  var depth = 0;
-  int? closeAt;
-  while (i < source.length) {
-    final ch = source[i];
-    if (ch == '\\' && i + 1 < source.length) {
-      i += 2;
-      continue;
-    }
-    if (ch == '{') {
-      depth++;
-      i++;
-      continue;
-    }
-    if (ch == '}') {
-      if (depth == 0 && i + 1 < source.length && source[i + 1] == '}') {
-        closeAt = i;
-        break;
-      }
-      if (depth > 0) depth--;
-      i++;
-      continue;
-    }
-    i++;
-  }
-  if (closeAt == null) return null;
-  var body = source.substring(header.end, closeAt);
-  String? hint;
-  var braceDepth = 0;
-  for (var k = 0; k + 1 < body.length; k++) {
-    if (body[k] == '\\') {
-      k++;
-      continue;
-    }
-    if (body[k] == '{') {
-      braceDepth++;
-    } else if (body[k] == '}' && braceDepth > 0) {
-      braceDepth--;
-    } else if (braceDepth == 0 && body[k] == ':' && body[k + 1] == ':') {
-      hint = body.substring(k + 2).trim();
-      body = body.substring(0, k);
-      break;
-    }
-  }
-  return (
-    group: header[1]!,
-    body: body,
-    hint: hint,
-    bodyStart: header.end,
-    end: closeAt + 2,
-  );
-}
-
-int? _findClosingBracket(String source, int contentStart) {
-  var end = contentStart;
-  var depth = 1;
-  while (end < source.length) {
-    final ch = source[end];
-    if (ch == '\\' &&
-        end + 1 < source.length &&
-        (source[end + 1] == '[' || source[end + 1] == ']')) {
-      end += 2;
-      continue;
-    }
-    if (ch == '[') depth++;
-    if (ch == ']') {
-      depth--;
-      if (depth == 0) return end;
-    }
-    end++;
-  }
-  return null;
-}
-
-/// Balanced scanning preserves formulas, nested paragraph styles and escaped brackets.
+/// Mecard 原生 Markdown 扩展卡片语法解析器。
 class CardSyntaxParser {
   static const _maxCacheEntries = 256;
   static const _maxCachedSourceLength = 32768;
@@ -1277,7 +2052,7 @@ class CardSyntaxParser {
     if (depth >= _maxScanDepth) {
       return source.isEmpty
           ? const []
-          : [ContentNode('text', _unescape(source), base)];
+          : [ContentNode('text', _unescapeText(source), base)];
     }
     List<ContentNode> childScan(
       String text,
@@ -1285,31 +2060,43 @@ class CardSyntaxParser {
       List<ContentIssue> iss, {
       bool allowBlock = false,
     }) => _scan(text, b, iss, allowBlock: allowBlock, depth: depth + 1);
+
     final nodes = <ContentNode>[];
     var pos = 0;
     var start = 0;
     void flush(int end) {
       if (end <= start) return;
       final raw = source.substring(start, end);
+      if (!allowBlock) {
+        nodes.add(ContentNode('text', _unescapeText(raw), base + start));
+        return;
+      }
       var previous = 0;
       for (final match in _answerLineRe.allMatches(raw)) {
+        final absStart = start + match.start;
+        final absEnd = start + match.end;
+        final atLineStart =
+            absStart == 0 || source.codeUnitAt(absStart - 1) == 0x0a;
+        final atLineEnd =
+            absEnd == source.length || source.codeUnitAt(absEnd) == 0x0a;
+        if (!atLineStart || !atLineEnd) continue;
         if (match.start > previous) {
           nodes.add(
             ContentNode(
               'text',
-              _unescape(raw.substring(previous, match.start)),
+              _unescapeText(raw.substring(previous, match.start)),
               base + start + previous,
             ),
           );
         }
-        nodes.add(ContentNode('answer', '', base + start + match.start));
+        nodes.add(ContentNode('answer', '', base + absStart));
         previous = match.end;
       }
       if (previous < raw.length) {
         nodes.add(
           ContentNode(
             'text',
-            _unescape(raw.substring(previous)),
+            _unescapeText(raw.substring(previous)),
             base + start + previous,
           ),
         );
@@ -1330,12 +2117,28 @@ class CardSyntaxParser {
           nodes.add(
             ContentNode(
               'Code',
-              _unescape(fenced.code),
+              fenced.code,
               base + pos,
               params: fenced.lang.isEmpty ? const [] : [fenced.lang],
             ),
           );
           pos = fenced.end;
+          start = pos;
+          continue;
+        }
+        final container = _matchContainerBlock(
+          source,
+          pos,
+          base,
+          issues,
+          childScan,
+          (raw, params, b, iss) => _choice(raw, params, b, iss, depth + 1),
+          (raw, params, b, iss) => _match(raw, params, b, iss, depth + 1),
+        );
+        if (container != null) {
+          flush(pos);
+          nodes.add(container.node);
+          pos = container.end;
           start = pos;
           continue;
         }
@@ -1396,21 +2199,23 @@ class CardSyntaxParser {
           continue;
         }
       }
-      // 整数码元快路径：跳过所有不可能触发语法的普通字符，消除循环内大量单字符 String 分配与函数调用。
+
       final cu = source.codeUnitAt(pos);
       if (allowBlock && cu == 0x0a) {
-        // 遇到换行时必须停在下一行行首，确保外层循环能识别表格、引用、标题、代码块等行首块级语法。
         pos++;
         continue;
       }
       if (cu != 0x5c && // \
           cu != 0x24 && // $
           cu != 0x5b && // [
+          cu != 0x21 && // !
           cu != 0x3c && // <
           cu != 0x7b && // {
           cu != 0x60 && // `
           cu != 0x2a && // *
           cu != 0x7e && // ~
+          cu != 0x5e && // ^
+          cu != 0x2b && // +
           cu != 0x3d) {
         // =
         pos++;
@@ -1419,11 +2224,14 @@ class CardSyntaxParser {
           if (c == 0x5c ||
               c == 0x24 ||
               c == 0x5b ||
+              c == 0x21 ||
               c == 0x3c ||
               c == 0x7b ||
               c == 0x60 ||
               c == 0x2a ||
               c == 0x7e ||
+              c == 0x5e ||
+              c == 0x2b ||
               c == 0x3d) {
             break;
           }
@@ -1435,6 +2243,8 @@ class CardSyntaxParser {
         }
         continue;
       }
+
+      // 数学公式优先，避免公式内的 `^` / `~` / `{}` / `*` 被行内语法误解析。
       if (cu == 0x5c || cu == 0x24 || cu == 0x5b || cu == 0x3c) {
         final matchedMath = _matchMath(source, pos);
         if (matchedMath != null) {
@@ -1452,48 +2262,54 @@ class CardSyntaxParser {
           continue;
         }
       }
-      if (cu == 0x7b) {
-        final matchedCloze = _matchAnkiCloze(source, pos);
-        if (matchedCloze != null) {
-          flush(pos);
-          final clozeParams = <String>[
-            matchedCloze.group,
-            if (matchedCloze.hint != null && matchedCloze.hint!.isNotEmpty)
-              'hint/${matchedCloze.hint}',
-          ];
-          nodes.add(
-            ContentNode(
-              'F',
-              _unescape(matchedCloze.body),
-              base + pos,
-              params: clozeParams,
-              children: _scan(
-                matchedCloze.body,
-                base + matchedCloze.bodyStart,
-                issues,
-                allowBlock: false,
-                depth: depth + 1,
-              ),
-            ),
-          );
-          pos = matchedCloze.end;
-          start = pos;
-          continue;
-        }
-      }
+
+      // 反斜杠转义：跳过下一个被转义的语法字符，防止触发下方行内规则。
       if (cu == 0x5c && pos + 1 < len) {
         final next = source.codeUnitAt(pos + 1);
-        if (next == 0x5b ||
-            next == 0x5d ||
-            next == 0x24 ||
-            next == 0x2a ||
-            next == 0x60 ||
-            next == 0x7e) {
+        if (_isEscapableSyntaxChar(next)) {
           pos += 2;
           continue;
         }
       }
-      if (cu == 0x60 || cu == 0x2a || cu == 0x7e || cu == 0x3d || cu == 0x5b) {
+
+      // 双花括号：拼写题 `{{type::...}}` 与挖空 `{{...}}` / `{{c1::...}}`
+      if (cu == 0x7b) {
+        final matchedBrace = _matchDoubleBrace(
+          source,
+          pos,
+          base,
+          issues,
+          childScan,
+        );
+        if (matchedBrace != null) {
+          flush(pos);
+          nodes.add(matchedBrace.node);
+          pos = matchedBrace.end;
+          start = pos;
+          continue;
+        }
+      }
+
+      // 媒体与语音：`![...](media:|mask:|audio:|tts:...)`
+      if (cu == 0x21) {
+        final matchedMedia = _matchMediaSyntax(source, pos, base, issues);
+        if (matchedMedia != null) {
+          flush(pos);
+          nodes.add(matchedMedia.node);
+          pos = matchedMedia.end;
+          start = pos;
+          continue;
+        }
+      }
+
+      // Markdown 行内样式、卡片引用、外部链接与彩色文本
+      if (cu == 0x60 ||
+          cu == 0x2a ||
+          cu == 0x7e ||
+          cu == 0x5e ||
+          cu == 0x2b ||
+          cu == 0x3d ||
+          cu == 0x5b) {
         final mdInline = _matchMarkdownInline(
           source,
           pos,
@@ -1509,197 +2325,8 @@ class CardSyntaxParser {
           continue;
         }
       }
-      if (cu != 0x5b) {
-        pos++;
-        continue;
-      }
-      // 兼容简写 `[Type#答案]` 与带参数写法 `[Type#hint/提示,case#答案1|答案2]`。
-      if (source.startsWith('[Type#', pos)) {
-        final end = _findClosingBracket(source, pos + 6);
-        if (end == null) {
-          issues.add(ContentIssue(base + pos, '拼写题缺少结束中括号，已保留原文'));
-          pos++;
-          continue;
-        }
-        flush(pos);
-        final inner = source.substring(pos + 6, end);
-        final hash = inner.indexOf('#');
-        final hasParamHash =
-            hash >= 0 && !inner.substring(0, hash).contains('\n');
-        final params = hasParamHash
-            ? (hash == 0
-                  ? const <String>[]
-                  : inner
-                        .substring(0, hash)
-                        .split(',')
-                        .map((e) => e.trim())
-                        .where((e) => e.isNotEmpty)
-                        .toList())
-            : const <String>[];
-        final body = hasParamHash ? inner.substring(hash + 1) : inner;
-        final answers = _splitTypeAnswers(_unescape(body));
-        if (answers.isEmpty) {
-          issues.add(ContentIssue(base + pos, '拼写题缺少标准答案，已保留原文'));
-          nodes.add(
-            ContentNode(
-              'unsupported',
-              source.substring(pos, end + 1),
-              base + pos,
-            ),
-          );
-        } else {
-          String? hint;
-          for (final p in params) {
-            if (p.startsWith('hint/')) {
-              hint = p.substring(5).trim();
-              break;
-            }
-          }
-          nodes.add(
-            ContentNode(
-              'Type',
-              answers.first,
-              base + pos,
-              params: params,
-              typeQuestion: TypeQuestion(
-                answers: answers,
-                hint: hint != null && hint.isNotEmpty ? hint : null,
-                caseSensitive: params.contains('case'),
-              ),
-            ),
-          );
-        }
-        pos = end + 1;
-        start = pos;
-        continue;
-      }
-      final header = _syntaxHeader.matchAsPrefix(source, pos);
-      if (header == null) {
-        pos++;
-        continue;
-      }
-      final contentStart = header.end;
-      final end = _findClosingBracket(source, contentStart);
-      if (end == null) {
-        issues.add(ContentIssue(base + pos, '语法缺少结束中括号，已保留原文'));
-        pos++;
-        continue;
-      }
-      flush(pos);
-      final tag = header[1]!;
-      var params = header[2]!.isEmpty ? <String>[] : header[2]!.split(',');
-      final raw = source.substring(contentStart, end);
-      if (tag == 'Choice') {
-        final choice = _choice(
-          raw,
-          params,
-          base + contentStart,
-          issues,
-          depth + 1,
-        );
-        nodes.add(
-          ContentNode(
-            choice == null ? 'unsupported' : 'Choice',
-            choice == null ? source.substring(pos, end + 1) : _unescape(raw),
-            base + pos,
-            params: params,
-            choice: choice,
-          ),
-        );
-      } else if (tag == 'Match') {
-        final match = _match(
-          raw,
-          params,
-          base + contentStart,
-          issues,
-          depth + 1,
-        );
-        nodes.add(
-          ContentNode(
-            match == null ? 'unsupported' : 'Match',
-            match == null ? source.substring(pos, end + 1) : _unescape(raw),
-            base + pos,
-            params: params,
-            matchQuestion: match,
-          ),
-        );
-      } else if (tag == 'Mask') {
-        final parsedMask = ImageMaskData.parse(params: params, body: raw);
-        if (parsedMask.data == null) {
-          issues.add(
-            ContentIssue(base + pos, parsedMask.error ?? '图片遮挡语法异常，已保留原文'),
-          );
-          nodes.add(
-            ContentNode(
-              'unsupported',
-              source.substring(pos, end + 1),
-              base + pos,
-            ),
-          );
-        } else {
-          nodes.add(
-            ContentNode(
-              'Mask',
-              raw,
-              base + pos,
-              params: params,
-              mask: parsedMask.data,
-            ),
-          );
-        }
-      } else if (!{
-        'T',
-        'P',
-        'F',
-        'E',
-        'Pic',
-        'Audio',
-        'Speak',
-        'Ref',
-        'Card',
-      }.contains(tag)) {
-        issues.add(ContentIssue(base + pos, '$tag 暂不支持交互，已保留源码'));
-        nodes.add(
-          ContentNode(
-            'unsupported',
-            source.substring(pos, end + 1),
-            base + pos,
-          ),
-        );
-      } else {
-        if (tag == 'F') {
-          if (params.isEmpty) {
-            params = const ['1'];
-          } else if ((int.tryParse(params.first) ?? 0) <= 0) {
-            issues.add(ContentIssue(base + pos, '挖空编号应为正整数'));
-          }
-        } else if (tag == 'E' &&
-            !params.contains('inline') &&
-            !params.contains('block') &&
-            !raw.contains('\n') &&
-            !_isStandaloneSpan(source, pos, end + 1)) {
-          params = [...params, 'inline'];
-        }
-        nodes.add(
-          ContentNode(
-            tag,
-            tag == 'E' ? raw : _unescape(raw),
-            base + pos,
-            params: params,
-            children: tag == 'P' || tag == 'F' || tag == 'T'
-                ? _scan(
-                    raw,
-                    base + contentStart,
-                    issues,
-                    allowBlock: false,
-                    depth: depth + 1,
-                  )
-                : const [],
-          ),
-        );
-      }
-      pos = end + 1;
-      start = pos;
+
+      pos++;
     }
     flush(source.length);
     return nodes;
@@ -1716,19 +2343,29 @@ class CardSyntaxParser {
     var offset = 0;
     for (final line in raw.split('\n')) {
       if (line.trim().isNotEmpty) {
-        final match = RegExp(r'^\s*([*-])[ \t]+(.+)$').firstMatch(line);
+        final match = _choiceOptionLineRe.firstMatch(line);
         if (match == null) {
           issues.add(
-            ContentIssue(base + offset, '选择题每个选项须以 * 或 - 加空格开头，已保留原文'),
+            ContentIssue(
+              base + offset,
+              '选择题每个选项须以 * 或 -（或 - [x] / - [ ]）加空格开头，已保留原文',
+            ),
           );
           return null;
         }
+        final bool correct;
+        if (match[2] != null) {
+          correct = match[2]!.toLowerCase() == 'x';
+        } else {
+          correct = match[3] == '*';
+        }
+        final optionText = match[4]!;
         options.add(
           ChoiceOption(
-            correct: match[1] == '*',
+            correct: correct,
             nodes: _scan(
-              match[2]!,
-              base + offset + line.length - match[2]!.length,
+              optionText,
+              base + offset + line.length - optionText.length,
               issues,
               allowBlock: false,
               depth: depth,
@@ -1738,9 +2375,11 @@ class CardSyntaxParser {
       }
       offset += line.length + 1;
     }
-    final correct = options.where((o) => o.correct).length;
+    final correctCount = options.where((o) => o.correct).length;
     final multi = params.contains('multi');
-    if (options.length < 2 || correct == 0 || (!multi && correct != 1)) {
+    if (options.length < 2 ||
+        correctCount == 0 ||
+        (!multi && correctCount != 1)) {
       issues.add(
         ContentIssue(base, '选择题至少需要两个选项和一个正确答案；多个正确答案须添加 multi，已保留原文'),
       );
@@ -1753,9 +2392,10 @@ class CardSyntaxParser {
     );
   }
 
-  /// 在单行匹配条目中定位顶层 `=>` 分隔符，跳过成对方括号与转义字符，避免公式或内联标签干扰。
+  /// 在单行匹配条目中定位顶层 `=>` 分隔符，跳过成对括号与转义字符，避免公式或行内标签干扰。
   int _findMatchArrow(String line) {
     var bracketDepth = 0;
+    var braceDepth = 0;
     for (var i = 0; i < line.length - 1; i++) {
       final ch = line[i];
       if (ch == r'\') {
@@ -1770,7 +2410,18 @@ class CardSyntaxParser {
         if (bracketDepth > 0) bracketDepth--;
         continue;
       }
-      if (bracketDepth == 0 && ch == '=' && line[i + 1] == '>') {
+      if (ch == '{') {
+        braceDepth++;
+        continue;
+      }
+      if (ch == '}') {
+        if (braceDepth > 0) braceDepth--;
+        continue;
+      }
+      if (bracketDepth == 0 &&
+          braceDepth == 0 &&
+          ch == '=' &&
+          line[i + 1] == '>') {
         return i;
       }
     }
@@ -1832,22 +2483,110 @@ class CardSyntaxParser {
     }
     return MatchQuestion(pairs, fixed: params.contains('fixed'));
   }
-
-  String _unescape(String text) => !text.contains(r'\')
-      ? text
-      : text
-            .replaceAll(r'\[', '[')
-            .replaceAll(r'\]', ']')
-            .replaceAll(r'\$', r'$')
-            .replaceAll(r'\*', '*')
-            .replaceAll(r'\`', '`')
-            .replaceAll(r'\~', '~');
 }
 
-String escapeCardSyntax(String text) =>
-    text.replaceAll('[', r'\[').replaceAll(']', r'\]');
+/// 转义普通纯文本中可能触发卡片语法的字符，使解析结果完整还原原文。
+String escapeCardSyntax(String text) {
+  if (text.isEmpty) return text;
+  final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  final lines = normalized.split('\n');
+  final out = StringBuffer();
 
-/// 光标所在（或刚写完）的公式、图片语法；[end] 为结束中括号之后的位置。
+  void escapeInline(String segment, StringBuffer buf) {
+    for (var i = 0; i < segment.length; i++) {
+      final ch = segment[i];
+      if (ch == r'\' &&
+          i + 1 < segment.length &&
+          (_isEscapableSyntaxChar(segment.codeUnitAt(i + 1)) ||
+              segment[i + 1] == '(')) {
+        buf.write(r'\\');
+        // 原文为 `\[` 时紧随 `\\` 保留裸 `[`（不写成 `\\\[`），防止与 LaTeX 块级公式 `\[` 冲突；
+        // 其对应的 `]`、`{`、`(` 等后续定界符仍会被安全转义，不会触发方括号语法。
+        if (segment[i + 1] == '[') {
+          buf.write('[');
+          i++;
+        }
+        continue;
+      }
+      if (ch == '[' ||
+          ch == ']' ||
+          ch == '{' ||
+          ch == '}' ||
+          ch == r'$' ||
+          ch == '*' ||
+          ch == '`' ||
+          ch == '~' ||
+          ch == '^') {
+        buf.write('\\$ch');
+        continue;
+      }
+      if (ch == '+' && i + 1 < segment.length && segment[i + 1] == '+') {
+        buf.write(r'\+\+');
+        i++;
+        continue;
+      }
+      if (ch == '=' && i + 1 < segment.length && segment[i + 1] == '=') {
+        buf.write(r'\=\=');
+        i++;
+        continue;
+      }
+      buf.write(ch);
+    }
+  }
+
+  final containerPrefixRe = RegExp(r'^([ \t]{0,3})(:::)');
+  final headingPrefixRe = RegExp(r'^([ \t]{0,3})(#{1,4}[ \t]+)');
+  final quotePrefixRe = RegExp(r'^([ \t]{0,3})(>)');
+  final ulPrefixRe = RegExp(r'^([ \t]{0,6})([-+])([ \t]+)');
+  final olPrefixRe = RegExp(r'^([ \t]{0,6}\d+)(\.)([ \t]+)');
+  final tablePrefixRe = RegExp(r'^([ \t]{0,3})(\|)');
+
+  for (var idx = 0; idx < lines.length; idx++) {
+    if (idx > 0) out.write('\n');
+    final line = lines[idx];
+    RegExpMatch? m;
+    if ((m = containerPrefixRe.firstMatch(line)) != null) {
+      out
+        ..write(m![1])
+        ..write(r'\:::');
+      escapeInline(line.substring(m.end), out);
+    } else if ((m = headingPrefixRe.firstMatch(line)) != null) {
+      out
+        ..write(m![1])
+        ..write('\\')
+        ..write(m[2]);
+      escapeInline(line.substring(m.end), out);
+    } else if ((m = quotePrefixRe.firstMatch(line)) != null) {
+      out
+        ..write(m![1])
+        ..write(r'\>');
+      escapeInline(line.substring(m.end), out);
+    } else if ((m = ulPrefixRe.firstMatch(line)) != null) {
+      out
+        ..write(m![1])
+        ..write('\\')
+        ..write(m[2])
+        ..write(m[3]);
+      escapeInline(line.substring(m.end), out);
+    } else if ((m = olPrefixRe.firstMatch(line)) != null) {
+      out
+        ..write(m![1])
+        ..write(r'\.')
+        ..write(m[3]);
+      escapeInline(line.substring(m.end), out);
+    } else if ((m = tablePrefixRe.firstMatch(line)) != null) {
+      out
+        ..write(m![1])
+        ..write(r'\|');
+      escapeInline(line.substring(m.end), out);
+    } else {
+      escapeInline(line, out);
+    }
+  }
+  return out.toString();
+}
+
+/// 光标所在（或刚写完）的公式、图片、图片遮挡语法；[end] 为结束位置之后。
 typedef InlineToken = ({
   String tag,
   String body,
@@ -1856,8 +2595,6 @@ typedef InlineToken = ({
   int end,
   bool closed,
 });
-
-final _inlineHeader = RegExp(r'\[(E|Pic|Mask)#([^\n#]*)#');
 
 /// 写卡时给悬浮预览用：光标落在语法内部或紧跟其后时返回该语法。
 /// 公式尚未写结束定界符时，按到行尾的内容实时预览。
@@ -1868,40 +2605,25 @@ InlineToken? inlineTokenAt(String source, int cursor) {
     if (best == null || token.start >= best!.start) best = token;
   }
 
-  for (final m in _inlineHeader.allMatches(source)) {
+  // 1. 图片与图片遮挡：`![...](media:<id>)` / `![...](mask:<id>#<rects>)`
+  for (final m in _inlineMediaOrMaskRe.allMatches(source)) {
     if (m.start > cursor) break;
     if (!_hasEvenPrecedingBackslashes(source, m.start)) continue;
-    var end = m.end, depth = 1;
-    while (end < source.length) {
-      final ch = source[end];
-      if (ch == '\\' &&
-          end + 1 < source.length &&
-          '[]'.contains(source[end + 1])) {
-        end += 2;
-        continue;
-      }
-      if (ch == '[') depth++;
-      if (ch == ']' && --depth == 0) break;
-      end++;
-    }
-    final closed = depth == 0;
-    if (!closed) {
-      if (m[1] != 'E') continue;
-      final line = source.indexOf('\n', m.end);
-      end = line < 0 ? source.length : line;
-    }
-    final after = closed ? end + 1 : end;
+    final scheme = m[2]!;
+    final id = m[3]!.trim();
+    if (id.isEmpty) continue;
+    final rects = m[4] ?? '';
     consider((
-      tag: m[1]!,
-      body: source.substring(m.end, end),
-      params: m[2]!.isEmpty ? const <String>[] : m[2]!.split(','),
+      tag: scheme == 'mask' ? 'Mask' : 'Pic',
+      body: scheme == 'mask' ? rects : (m[1] ?? ''),
+      params: ['id/$id'],
       start: m.start,
-      end: after,
-      closed: closed,
+      end: m.end,
+      closed: true,
     ));
   }
 
-  // 同时支持 Anki / Markdown / Obsidian / 误转义方括号公式悬浮预览
+  // 2. 公式悬浮预览（含未闭合行内预览）
   var pos = 0;
   while (pos < source.length && pos < cursor) {
     final matched = _matchMath(source, pos);
@@ -1917,7 +2639,6 @@ InlineToken? inlineTokenAt(String source, int cursor) {
       pos = matched.end;
       continue;
     }
-    // 未闭合的 Anki 公式按到行尾实时预览
     if (source[pos] == '\\' &&
         pos + 1 < source.length &&
         _hasEvenPrecedingBackslashes(source, pos) &&
@@ -1927,20 +2648,17 @@ InlineToken? inlineTokenAt(String source, int cursor) {
       final line = source.indexOf('\n', bodyStart);
       final end = line < 0 ? source.length : line;
       final body = source.substring(bodyStart, end);
-      if (isInline || !_mecardHeaderBody.hasMatch(body.trimLeft())) {
-        consider((
-          tag: 'E',
-          body: body,
-          params: isInline ? const ['inline'] : const <String>[],
-          start: pos,
-          end: end,
-          closed: false,
-        ));
-      }
+      consider((
+        tag: 'E',
+        body: body,
+        params: isInline ? const ['inline'] : const <String>[],
+        start: pos,
+        end: end,
+        closed: false,
+      ));
       pos += 2;
       continue;
     }
-    // 未闭合的 $$... / $... 公式按到行尾实时预览
     if (source[pos] == r'$' && _hasEvenPrecedingBackslashes(source, pos)) {
       final isBlock = pos + 1 < source.length && source[pos + 1] == r'$';
       final bodyStart = pos + (isBlock ? 2 : 1);
@@ -1988,8 +2706,8 @@ InlineToken? inlineTokenAt(String source, int cursor) {
   return best;
 }
 
-/// 外部纯文本中独占一行的 --- 会被当成答案线，导入时改成普通文字；
-/// 同时保留已有的标准公式（如 `\(...\)`、`[E##...]`、`$$...$$`），仅转义公式外的普通中括号。
+/// 外部纯文本中独占一行的 `---` 会被当成答案线，导入时改成普通文字；
+/// 同时保留已有的标准公式（如 `$...$`、`$$...$$`、`\(...\)`、`\[...\]`），仅转义公式外的普通文本。
 String escapeImportText(String text) =>
     escapeAnswerLines(_escapeOutsideMath(text));
 
@@ -2005,19 +2723,6 @@ String _escapeOutsideMath(String text) {
       pos = matched.end;
       last = pos;
       continue;
-    }
-    if (text[pos] == '[') {
-      final header = _syntaxHeader.matchAsPrefix(text, pos);
-      if (header != null && header[1] == 'E') {
-        final end = _findClosingBracket(text, header.end);
-        if (end != null) {
-          out.write(escapeCardSyntax(text.substring(last, pos)));
-          out.write(text.substring(pos, end + 1));
-          pos = end + 1;
-          last = pos;
-          continue;
-        }
-      }
     }
     pos++;
   }
@@ -2057,41 +2762,36 @@ class ImportReview {
       ImportReview(value[0] as int, value[1] as int);
 }
 
-/// 随导入一起写入媒体库的文件；图片和音频使用 ID 引用。
+/// 随导入一起写入媒体库的文件；图片和音频使用媒体 ID 引用。
 class ImportMedia {
   const ImportMedia(this.id, this.name, this.bytes);
   final String id, name;
   final Uint8List bytes;
 }
 
-final _mediaHeader = RegExp(r'\[(Pic|Audio|Mask)#([^\n#]*)#');
-
-String? _mediaParamId(String tag, String param) {
-  if (!param.startsWith('ID/')) return null;
-  final value = param.substring(3);
-  // Pic 和 Audio 按原始 ID 查找，Mask 解析时会去掉 ID 两端的空白。
-  final id = tag == 'Mask' ? value.trim() : value;
-  return id.isEmpty ? null : id;
-}
-
-/// 卡片源码引用的媒体 ID，按出现顺序去重。
+/// 卡片源码引用的本地媒体 ID（图片、图片遮挡、音频），按出现顺序去重。
 List<String> mediaIdsIn(String source) {
+  if (!mayContainMediaRef(source)) return const [];
   return {
-    for (final match in _mediaHeader.allMatches(source))
-      for (final param in match[2]!.split(','))
-        ?_mediaParamId(match[1]!, param),
+    for (final match in _mediaUriRe.allMatches(source))
+      if (_hasEvenPrecedingBackslashes(source, match.start) &&
+          match[3]!.trim().isNotEmpty)
+        match[3]!.trim(),
   }.toList();
 }
 
-String remapMediaIds(String source, Map<String, String> ids) => ids.isEmpty
-    ? source
-    : source.replaceAllMapped(_mediaHeader, (m) {
-        final params = m[2]!.split(',').map((raw) {
-          final next = ids[_mediaParamId(m[1]!, raw)];
-          return next == null ? raw : 'ID/$next';
-        });
-        return '[${m[1]}#${params.join(',')}#';
-      });
+/// 将源码中引用的媒体 ID 批量重映射为新 ID，保留 alt、协议与遮挡坐标。
+String remapMediaIds(String source, Map<String, String> ids) {
+  if (ids.isEmpty || !mayContainMediaRef(source)) return source;
+  return source.replaceAllMapped(_mediaUriRe, (m) {
+    if (!_hasEvenPrecedingBackslashes(source, m.start)) return m[0]!;
+    final rawId = m[3]!;
+    final next = ids[rawId] ?? ids[rawId.trim()];
+    if (next == null) return m[0]!;
+    return '![${m[1]}](${m[2]}:$next${m[4] ?? ''})';
+  });
+}
+
 String decodeImportBytes(Uint8List bytes) {
   if (bytes.length >= 2 &&
       ((bytes[0] == 0xff && bytes[1] == 0xfe) ||
@@ -2125,7 +2825,7 @@ List<String> splitImport(
   if (delimiter.isEmpty) {
     ranges.add(source);
   } else {
-    // 线性扫描顶层文本：跳过平衡的 [Tag#...#...] 语法块，块内的同名行不作分隔符。
+    // 线性扫描顶层文本：跳过代码块、容器块（:::...:::）、多行公式与双花括号内部的同名分隔行。
     var segmentStart = 0;
     var pos = 0;
     var atLineStart = true;
@@ -2137,6 +2837,26 @@ List<String> splitImport(
           atLineStart = true;
           continue;
         }
+        final nl = source.indexOf('\n', pos);
+        final lineEnd = nl < 0 ? source.length : nl;
+        final line = source.substring(pos, lineEnd);
+        if (_containerOpen.hasMatch(line)) {
+          var scan = nl < 0 ? source.length : nl + 1;
+          var foundClose = false;
+          while (scan < source.length) {
+            final nextNl = source.indexOf('\n', scan);
+            final nextEnd = nextNl < 0 ? source.length : nextNl;
+            if (_containerClose.hasMatch(source.substring(scan, nextEnd))) {
+              pos = nextNl < 0 ? source.length : nextNl + 1;
+              atLineStart = true;
+              foundClose = true;
+              break;
+            }
+            if (nextNl < 0) break;
+            scan = nextNl + 1;
+          }
+          if (foundClose) continue;
+        }
       }
       final matchedMath = _matchMath(source, pos);
       if (matchedMath != null) {
@@ -2144,39 +2864,18 @@ List<String> splitImport(
         pos = matchedMath.end;
         continue;
       }
-      final matchedCloze = _matchAnkiCloze(source, pos);
-      if (matchedCloze != null) {
-        atLineStart = false;
-        pos = matchedCloze.end;
-        continue;
-      }
       final ch = source[pos];
-      if (ch == '\\' &&
-          pos + 1 < source.length &&
-          (source[pos + 1] == '[' ||
-              source[pos + 1] == ']' ||
-              source[pos + 1] == r'$')) {
+      if (ch == '\\' && pos + 1 < source.length) {
         atLineStart = false;
         pos += 2;
         continue;
       }
-      if (ch == '[') {
-        if (source.startsWith('[Type#', pos)) {
-          final end = _findClosingBracket(source, pos + 6);
-          if (end != null) {
-            atLineStart = false;
-            pos = end + 1;
-            continue;
-          }
-        }
-        final header = _syntaxHeader.matchAsPrefix(source, pos);
-        if (header != null) {
-          final end = _findClosingBracket(source, header.end);
-          if (end != null) {
-            atLineStart = false;
-            pos = end + 1;
-            continue;
-          }
+      if (ch == '{' && pos + 1 < source.length && source[pos + 1] == '{') {
+        final close = _findDoubleBraceClose(source, pos + 2);
+        if (close != null) {
+          atLineStart = false;
+          pos = close + 2;
+          continue;
         }
       }
       if (atLineStart && source.startsWith(delimiter, pos)) {

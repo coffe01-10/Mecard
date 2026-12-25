@@ -816,7 +816,7 @@ abstract class _AppStoreBase extends ChangeNotifier {
         if (pruneMedia &&
             oldSource != null &&
             oldSource != card.source &&
-            oldSource.contains('ID/')) {
+            mayContainMediaRef(oldSource)) {
           previousMedia = mediaIdsIn(oldSource);
         }
         if (touchUpdatedAt) {
@@ -1995,7 +1995,7 @@ abstract class _AppStoreBase extends ChangeNotifier {
       final tombstoneMsById = <String, int>{};
       for (final row in existingRows) {
         final src = row['source'] as String? ?? '';
-        if (!hasMediaRef && src.contains('ID/')) hasMediaRef = true;
+        if (!hasMediaRef && mayContainMediaRef(src)) hasMediaRef = true;
         final card = StudyCard.fromJson(decodeObject(row['payload']));
         final entityMs = card.effectiveUpdatedAt.millisecondsSinceEpoch;
         tombstoneMsById[card.id] = math.max(nowMs, entityMs + 1);
@@ -2095,7 +2095,7 @@ abstract class _AppStoreBase extends ChangeNotifier {
         );
         for (final row in exRows) {
           final src = row['source'] as String? ?? '';
-          if (!hasMediaRef && src.contains('ID/')) hasMediaRef = true;
+          if (!hasMediaRef && mayContainMediaRef(src)) hasMediaRef = true;
           final c = StudyCard.fromJson(decodeObject(row['payload']));
           cardTombstones[c.id] = math.max(
             nowMs,
@@ -2194,7 +2194,8 @@ abstract class _AppStoreBase extends ChangeNotifier {
         final orphanIds = [for (final r in orphanRows) r['id'] as String];
         final encodedOrphans = jsonEncode(orphanIds);
         for (final r in orphanRows) {
-          if (!hasMediaRef && (r['source'] as String? ?? '').contains('ID/')) {
+          if (!hasMediaRef &&
+              mayContainMediaRef(r['source'] as String? ?? '')) {
             hasMediaRef = true;
           }
         }

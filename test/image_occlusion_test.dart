@@ -105,7 +105,7 @@ void main() {
       // 1. 解析、序列化、清空还原 Pic、mediaIdsIn、remapMediaIds 与 inlineTokenAt
       {
         const source =
-            '解剖图\n[Mask#ID/img_a#1:0.1000,0.1500,0.3500,0.2000;2:0.5000,0.5500,0.3000,0.2500]\n---\n解析';
+            '解剖图\n![](mask:img_a#1:0.1000,0.1500,0.3500,0.2000;2:0.5000,0.5500,0.3000,0.2500)\n---\n解析';
         final parsed = parser.parse(source);
         expect(parsed.issues, isEmpty);
         expect(parsed.plainText, contains('[图片遮挡]'));
@@ -119,27 +119,27 @@ void main() {
         expect(data.rects[0].height, closeTo(0.2, 1e-6));
         expect(
           data.toMarkup(),
-          '[Mask#ID/img_a#1:0.1000,0.1500,0.3500,0.2000;2:0.5000,0.5500,0.3000,0.2500]',
+          '![](mask:img_a#1:0.1000,0.1500,0.3500,0.2000;2:0.5000,0.5500,0.3000,0.2500)',
         );
 
         // 清空全部遮罩还原为普通图片语法
         const cleared = ImageMaskData(mediaId: 'img_a', rects: []);
-        expect(cleared.toMarkup(), '[Pic#ID/img_a#]');
+        expect(cleared.toMarkup(), '![](media:img_a)');
 
         // 媒体 ID 提取与重映射完整支持 Mask
         const mixed =
-            '[Pic#ID/m1#]\n[Mask#ID/m2#1:0.1000,0.1000,0.2000,0.2000]\n[Audio#ID/m3#a.mp3]\n[Mask#ID/m2#1:0.2000,0.2000,0.2000,0.2000]';
+            '![](media:m1)\n![](mask:m2#1:0.1000,0.1000,0.2000,0.2000)\n![a.mp3](audio:m3)\n![](mask:m2#1:0.2000,0.2000,0.2000,0.2000)';
         expect(mediaIdsIn(mixed), ['m1', 'm2', 'm3']);
         expect(
           remapMediaIds(mixed, {'m2': 'new_m2'}),
-          '[Pic#ID/m1#]\n[Mask#ID/new_m2#1:0.1000,0.1000,0.2000,0.2000]\n[Audio#ID/m3#a.mp3]\n[Mask#ID/new_m2#1:0.2000,0.2000,0.2000,0.2000]',
+          '![](media:m1)\n![](mask:new_m2#1:0.1000,0.1000,0.2000,0.2000)\n![a.mp3](audio:m3)\n![](mask:new_m2#1:0.2000,0.2000,0.2000,0.2000)',
         );
 
         // inlineTokenAt 识别光标落在 Mask 内部与末尾
         final inside = inlineTokenAt(source, source.indexOf('0.3500'))!;
         expect(inside.tag, 'Mask');
         expect(inside.closed, isTrue);
-        expect(inside.params, ['ID/img_a']);
+        expect(inside.params, ['id/img_a']);
         expect(inlineTokenAt(source, inside.end)?.tag, 'Mask');
         expect(probeImageSize(apkgPng), const Size(1, 1));
       }
@@ -147,11 +147,11 @@ void main() {
       // 2. 遮挡语法异常时保留原文并写入 ContentIssue
       {
         const invalidCases = [
-          '[Mask##1:0.1,0.1,0.2,0.2]',
-          '[Mask#ID/m1#]',
-          '[Mask#ID/m1#0:0.1,0.1,0.2,0.2]',
-          '[Mask#ID/m1#1:0.1,0.1,0.2]',
-          '[Mask#ID/m1#1:0.8,0.8,0.5,0.5]',
+          '![](mask:#1:0.1,0.1,0.2,0.2)',
+          '![](mask:m1#)',
+          '![](mask:m1#0:0.1,0.1,0.2,0.2)',
+          '![](mask:m1#1:0.1,0.1,0.2)',
+          '![](mask:m1#1:0.8,0.8,0.5,0.5)',
         ];
         for (final raw in invalidCases) {
           final parsed = parser.parse(raw);
@@ -170,7 +170,7 @@ void main() {
         final entry = result.entries.single;
         expect(entry.sourceCards, 3);
         expect(entry.tags, containsAll(['解剖', '重点']));
-        expect(entry.source, contains('[T#B#心脏腔室]'));
+        expect(entry.source, contains('**心脏腔室**'));
         expect(entry.source, contains('---\n左心室壁最厚'));
 
         final parsed = CardSyntaxParser().parse(entry.source);
@@ -213,7 +213,7 @@ void main() {
 
     testWidgets('未揭晓时按组点击切换遮挡、全屏放大同步交互、揭晓后露出原图', (tester) async {
       const source =
-          '识别各结构\n[Mask#ID/img1#1:0.0500,0.0500,0.3500,0.3500;1:0.5500,0.0500,0.3500,0.3500;2:0.1000,0.5500,0.4000,0.3500]';
+          '识别各结构\n![](mask:img1#1:0.0500,0.0500,0.3500,0.3500;1:0.5500,0.0500,0.3500,0.3500;2:0.1000,0.5500,0.4000,0.3500)';
       var revealed = false;
       late StateSetter outerSetState;
 
@@ -709,7 +709,7 @@ void main() {
         StudyCard(
           id: 'card_pic',
           deckId: 'deck1',
-          source: '图示\n[Pic#ID/img1#]',
+          source: '图示\n![](media:img1)',
         ),
       );
 
@@ -726,7 +726,7 @@ void main() {
       await tester.tap(find.byTooltip('编辑卡片'));
       await tester.pumpAndSettle();
 
-      // 把光标放到 [Pic#ID/img1#] 内部
+      // 把光标放到 ![](media:img1) 内部
       final sourceField = find.descendant(
         of: find.byKey(const ValueKey('source-editor')),
         matching: find.byType(TextField),
@@ -754,10 +754,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // 源码已自动由 Pic 转为 Mask
-      expect(controller.text, contains('[Mask#ID/img1#1:'));
-      expect(controller.text, isNot(contains('[Pic#ID/img1#]')));
+      expect(controller.text, contains('![](mask:img1#1:'));
+      expect(controller.text, isNot(contains('![](media:img1)')));
 
-      // 光标仍在 Mask 末尾，再次通过更多工具打开并清空全部遮罩 → 还原为 [Pic#ID/img1#]
+      // 光标仍在 Mask 末尾，再次通过更多工具打开并清空全部遮罩 → 还原为 ![](media:img1)
       await tester.tap(find.byTooltip('更多工具'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('编辑图片遮挡'));
@@ -767,8 +767,8 @@ void main() {
       await tester.tap(find.text('完成'));
       await tester.pumpAndSettle();
 
-      expect(controller.text, contains('[Pic#ID/img1#]'));
-      expect(controller.text, isNot(contains('[Mask#')));
+      expect(controller.text, contains('![](media:img1)'));
+      expect(controller.text, isNot(contains('](mask:')));
 
       await store.addMedia('other.png', nonSquarePng, id: 'other-edit');
       await tester.pumpAndSettle();

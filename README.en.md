@@ -56,16 +56,16 @@ Some OS integrations vary by platform (for instance, reminders and the home-scre
 The editor preview, card view, and study screen share one parser. Full syntax is in [docs/IMPORT.md](docs/IMPORT.md) (Chinese).
 
 ```text
-[P#H1#Calculus · Fundamental Theorem]
+# Calculus · Fundamental Theorem
 If F is an antiderivative of f, how is the definite integral computed?
 ---
-[E##\int_a^b f(x)\,dx=F(b)-F(a)]
+$$\int_a^b f(x)\,dx=F(b)-F(a)$$
 ===CARD===
-[P#H1#Grouped cloze]
-Memory works through [F#1#right timing] and [F#2#active recall].
+# Grouped cloze
+Memory works through {{c1::right timing}} and {{c2::active recall}}.
 ===CARD===
 Spell the English word meaning "lasting for a very short time":
-[Type#ephemeral]
+{{type::ephemeral}}
 ```
 
 ### Statistics views

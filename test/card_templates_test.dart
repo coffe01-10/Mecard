@@ -51,7 +51,7 @@ void main() {
           hasLength(1),
         );
         expect(CardDocument.parse(template.content).hasReversibleSides, isTrue);
-        expect(template.content, contains('[F#1#'));
+        expect(template.content, contains('{{c1::'));
       }
       final table = parser
           .parse(builtinCardTemplates[2].content)
@@ -124,7 +124,7 @@ void main() {
     // 2. 追加模板只合并顶层答案线，保留代码和挖空内部的分隔线
     {
       const original = '原题\n```txt\n---\n```\n---\n原答';
-      const template = '模板题\n[F#1#片段\n---\n内容]\n---\n模板答';
+      const template = '模板题\n{{c1::片段\n---\n内容}}\n---\n模板答';
       final combined = applyCardTemplateContent(
         existing: original,
         template: template,
@@ -136,7 +136,7 @@ void main() {
       expect(parsed.questionText, contains('模板题'));
       expect(parsed.answerText.trim(), '原答\n\n模板答');
       expect(combined, contains('```txt\n---\n```'));
-      expect(combined, contains('[F#1#片段\n---\n内容]'));
+      expect(combined, contains('{{c1::片段\n---\n内容}}'));
 
       for (final (existing, addition, expected) in [
         ('原题', '模板题\n---\n模板答', '原题\n\n模板题\n---\n模板答'),
@@ -159,7 +159,7 @@ void main() {
       final mediaId = await store.addMedia('示意图.png', onePixelPng);
       final created = await store.saveCustomCardTemplate(
         name: ' 个人模板 ',
-        content: '[Pic#ID/$mediaId#]',
+        content: '![](media:$mediaId)',
         suggestedTags: ['图文', '图文'],
       );
       expect(created.name, '个人模板');

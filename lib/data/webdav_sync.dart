@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../algorithms/fsrs6.dart';
-import '../content/card_syntax.dart' show mediaIdsIn;
+import '../content/card_syntax.dart' show mayContainMediaRef, mediaIdsIn;
 import '../domain/entities.dart';
 import '../domain/recall_grade.dart';
 import 'app_store.dart';
@@ -908,7 +908,9 @@ _MergeInternalResult _mergeSyncSnapshotsDetailed(
   // 7. 汇总存活卡片引用的媒体索引。
   final referencedMedia = <String>{};
   for (final c in mergedCards.values) {
-    if (c.source.contains('ID/')) referencedMedia.addAll(mediaIdsIn(c.source));
+    if (mayContainMediaRef(c.source)) {
+      referencedMedia.addAll(mediaIdsIn(c.source));
+    }
   }
   final mergedMediaIndex = <String, String>{};
   for (final id in referencedMedia) {
@@ -1487,7 +1489,7 @@ class WebDavSyncService {
 
   static Future<Set<String>> _templateMediaIds(AppStore store) async => {
     for (final template in await store.customCardTemplates())
-      if (template.content.contains('ID/')) ...mediaIdsIn(template.content),
+      if (mayContainMediaRef(template.content)) ...mediaIdsIn(template.content),
   };
 
   static ({List<String> uploads, Map<String, String> downloads}) _planMedia(

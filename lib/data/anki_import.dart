@@ -714,7 +714,7 @@ class AnkiHtml {
   final Map<String, String> _ttsTokens = <String, String>{};
   int _ttsSeq = 0;
 
-  /// 将 Anki 原生 Image Occlusion 笔记转换为 Mecard 单卡分组 `[Mask#...]` 语法。
+  /// 将 Anki 原生 Image Occlusion 笔记转换为 Mecard 单卡分组图片遮挡语法。
   String imageOcclusionCard(
     Map<String, String> fields, {
     void Function(String)? onWarning,
@@ -940,21 +940,27 @@ class AnkiHtml {
       _ankiTtsSpeedRe.firstMatch(options)?[1] ?? '',
     );
     final voices = _ankiTtsVoicesRe.firstMatch(options)?[1];
-    final params = [
-      'lang/${language.replaceAll('_', '-')}',
-      if (speed != null && speed.isFinite && speed > 0)
-        'speed/${speed.clamp(.2, 3)}',
-      if (voices != null)
-        'voices/${voices.split(',').map(Uri.encodeComponent).join('|')}',
-    ];
-    final source =
-        '[Speak#${params.join(',')}#${escapeAnswerLines(escapeCardSyntax(plain))}]';
+    final voiceList = voices == null
+        ? const <String>[]
+        : voices
+              .split(',')
+              .map((v) => v.trim())
+              .where((v) => v.isNotEmpty)
+              .toList();
+    final source = formatSpeakMarkup(
+      plain,
+      lang: language.replaceAll('_', '-'),
+      speed: speed != null && speed.isFinite && speed > 0
+          ? speed.clamp(.2, 3).toDouble()
+          : null,
+      voices: voiceList,
+    );
     final token = '${_ttsNonce}_${_ttsSeq++}';
     _ttsTokens[token] = source;
     return '<mtts data="$token">';
   }
 
-  /// {{c1::答案::提示}} → 占位符，HTML 转换后再变成 [F#1#答案]。
+  /// {{c1::答案::提示}} → 占位符，HTML 转换后再变成 `{{c1::答案}}`。
   String _cloze(String text) {
     if (!text.contains('{{c')) return text;
     final out = StringBuffer();
@@ -1023,13 +1029,13 @@ class AnkiHtml {
     return out.toString();
   }
 
-  /// 清理挖空内部 HTML，同时完整保留 Anki / 卡片标签 / Markdown 公式并规范为 `\(...\)` / `\[...\]`。
+  /// 清理挖空内部 HTML，同时完整保留 Anki / Markdown 公式并规范为 `\(...\)` / `\[...\]`。
   String _cleanClozeBody(String html) {
     final result = StringBuffer();
     var pos = 0;
     var last = 0;
     while (pos < html.length) {
-      final m = _matchImportMath(html, pos, allowInlineE: true);
+      final m = _matchImportMath(html, pos);
       if (m != null) {
         result.write(_stripHtml(html.substring(last, pos)));
         final tex = _cleanMathBody(m.body);
@@ -1156,7 +1162,7 @@ class AnkiHtml {
             's' || 'del' || 'strike' => 'S',
             'sup' => 'up',
             'sub' => 'down',
-            'mark' => '!!fff59d',
+            'mark' => 'mark',
             _ => 'C',
           };
           flushText();
@@ -1227,8 +1233,8 @@ class AnkiHtml {
             id == null
                 ? escapeCardSyntax('[${audio ? '音频缺失' : '图片'} $decoded]')
                 : audio
-                ? '\n[Audio#ID/$id#${escapeCardSyntax(decoded)}]\n'
-                : '\n[Pic#ID/$id#]\n',
+                ? '\n${formatAudioMarkup(id, label: decoded)}\n'
+                : '\n${formatImageMarkup(id)}\n',
           );
       }
     }
@@ -1244,32 +1250,58 @@ class AnkiHtml {
 
   String _styled(String text, Set<String> styles) {
     final result = StringBuffer();
-    final params = <String>[
-      for (final s in const ['B', 'I', 'U', 'S', 'C', 'up', 'down'])
-        if (styles.contains(s)) s,
-      for (final s in styles)
-        if (s.startsWith('!')) s,
-    ];
     var last = 0;
     void plain(String value) {
       if (value.isEmpty) return;
       final escaped = escapeAnswerLines(_math(value));
-      // 避免把仅含块级公式或嵌套同级样式的片段重复包裹
-      result.write(
-        params.isEmpty ||
-                value.trim().isEmpty ||
-                escaped.contains('[E##') ||
-                escaped.contains(r'\(') ||
-                escaped.contains(r'\[') ||
-                _cardInlineTagHeader.hasMatch(escaped)
-            ? escaped
-            : '[T#${params.join(',')}#$escaped]',
-      );
+      if (styles.isEmpty ||
+          value.trim().isEmpty ||
+          escaped.contains(r'\(') ||
+          escaped.contains(r'\[')) {
+        result.write(escaped);
+        return;
+      }
+      // 仅对中间非空白段包裹行内格式，避免 `** text **` 因首尾空白失效。
+      final leadLen = escaped.length - escaped.trimLeft().length;
+      final trailLen = escaped.length - escaped.trimRight().length;
+      final lead = escaped.substring(0, leadLen);
+      final trail = trailLen > 0
+          ? escaped.substring(escaped.length - trailLen)
+          : '';
+      var body = escaped.substring(leadLen, escaped.length - trailLen);
+      if (body.isEmpty) {
+        result.write(escaped);
+        return;
+      }
+      if (styles.contains('C') && !body.contains('\n') && !body.contains('`')) {
+        body = '`$body`';
+      } else {
+        final canScript = !body.contains(RegExp(r'\s'));
+        if (styles.contains('up') && canScript) body = '^$body^';
+        if (styles.contains('down') && canScript) body = '~$body~';
+        if (styles.contains('I') && !body.contains('\n')) body = '*$body*';
+        if (styles.contains('B') && !body.contains('\n')) body = '**$body**';
+        if (styles.contains('U') && !body.contains('\n')) body = '++$body++';
+        if (styles.contains('S') && !body.contains('\n')) body = '~~$body~~';
+        if (styles.contains('mark') && !body.contains('\n')) body = '==$body==';
+        String? fg;
+        String? bg;
+        for (final s in styles) {
+          if (s.startsWith('fg/')) fg = s.substring(3);
+          if (s.startsWith('bg/')) bg = s.substring(3);
+        }
+        if ((fg != null || bg != null) && !body.contains('\n')) {
+          final attrs = [?fg, if (bg != null) 'bg=$bg'].join(' ');
+          body = '[$body]{$attrs}';
+        }
+      }
+      result.write('$lead$body$trail');
     }
 
     for (final m in _ankiClozePlaceholderRe.allMatches(text)) {
       plain(text.substring(last, m.start));
-      result.write('[F#${m[1]}#${_escapeClozeContent(m[2]!)}]');
+      final group = int.tryParse(m[1]!) ?? 1;
+      result.write(formatClozeMarkup(_escapeClozeContent(m[2]!), group: group));
       last = m.end;
     }
     plain(text.substring(last));
@@ -1281,15 +1313,15 @@ class AnkiHtml {
         : out;
   }
 
-  /// 保护挖空内部的公式定界符与卡片语法标签，只转义其余普通中括号。
+  /// 保护挖空内部的公式定界符，仅转义其余普通文本。
   String _escapeClozeContent(String body) {
     final result = StringBuffer();
     var pos = 0;
     var last = 0;
     while (pos < body.length) {
-      final m = _matchImportMath(body, pos, allowInlineE: true);
+      final m = _matchImportMath(body, pos);
       if (m != null) {
-        result.write(_escapePreservingCardTags(body.substring(last, pos)));
+        result.write(escapeCardSyntax(body.substring(last, pos)));
         final tex = _cleanMathBody(m.body);
         if (tex.isNotEmpty) {
           result.write(m.inline ? '\\($tex\\)' : '\\[$tex\\]');
@@ -1300,11 +1332,11 @@ class AnkiHtml {
       }
       pos++;
     }
-    result.write(_escapePreservingCardTags(body.substring(last)));
+    result.write(escapeCardSyntax(body.substring(last)));
     return result.toString();
   }
 
-  /// 跳过已转换的挖空占位符，在 HTML 切分前提取全部 Anki / 卡片标签 / Markdown 公式。
+  /// 跳过已转换的挖空占位符，在 HTML 切分前提取全部 Anki / Markdown 公式。
   String _protectMath(
     String html,
     List<({String tex, bool inline})> mathTokens,
@@ -1342,8 +1374,11 @@ class AnkiHtml {
   /// 清理 Anki 公式内混入的 HTML 换行/排版标签并解码实体，保留 `<` `>` 比较符与内嵌挖空。
   String _cleanMathBody(String raw) {
     final s = raw
-        // 公式内部嵌套的挖空占位还原为 [F#组号#答案]
-        .replaceAllMapped(_ankiClozePlaceholderRe, (m) => '[F#${m[1]}#${m[2]}]')
+        // 公式内部嵌套的挖空占位还原为 `{{c组号::答案}}`
+        .replaceAllMapped(
+          _ankiClozePlaceholderRe,
+          (m) => '{{c${m[1]}::${m[2]}}}',
+        )
         .replaceAll(_ankiBrTagRe, '\n')
         .replaceAll(_ankiBlockCloseTagRe, '\n')
         // 只清除已知 HTML 标签，避免误伤公式里的 `a < b > c`。
@@ -1351,7 +1386,7 @@ class AnkiHtml {
     return _decodeEntities(s).trim();
   }
 
-  /// 将 Anki / 卡片标签 / Markdown 公式转为标准公式定界符，保留合法卡片标签，仅转义其余普通中括号。
+  /// 将 Anki / Markdown 公式转为标准公式定界符，仅转义其余普通文本。
   String _math(String text) {
     final result = StringBuffer();
     var pos = 0;
@@ -1359,7 +1394,7 @@ class AnkiHtml {
     while (pos < text.length) {
       final m = _matchImportMath(text, pos);
       if (m != null) {
-        result.write(_escapePreservingCardTags(text.substring(last, pos)));
+        result.write(escapeCardSyntax(text.substring(last, pos)));
         final tex = _cleanMathBody(m.body);
         if (tex.isNotEmpty) {
           result.write(m.inline ? '\\($tex\\)' : '\n\\[$tex\\]\n');
@@ -1370,16 +1405,13 @@ class AnkiHtml {
       }
       pos++;
     }
-    result.write(_escapePreservingCardTags(text.substring(last)));
+    result.write(escapeCardSyntax(text.substring(last)));
     return result.toString();
   }
 }
 
 typedef _ImportMathMatch = ({String body, bool inline, int end});
 
-final _cardInlineTagHeader = RegExp(r'\[(T|P|F|Choice)#([^\n#]*)#');
-final _bracketFormulaHeader = RegExp(r'\[E#([^\n#]*)#');
-final _escapedBracketFormulaInAnki = RegExp(r'^E#([^\n#]*)#');
 final _ankiLegacyOpenTag = RegExp(r'\[(\$\$|\$|latex)\]', caseSensitive: false);
 final _ankiLegacyCloseDollar = RegExp(r'\[/\$\]');
 final _ankiLegacyCloseDoubleDollar = RegExp(r'\[/\$\$\]');
@@ -1443,10 +1475,6 @@ final _ankiKnownHtmlTagRe = RegExp(
   r'</?(?:div|p|span|b|strong|i|em|u|sub|sup|font|small|big|center|li|ul|ol)(?:\s+[^>]*)?>',
   caseSensitive: false,
 );
-final _ankiStandaloneBreakTagRe = RegExp(
-  r'<(?:br|div|p|li|tr|td|th|center|/div|/p|/li)\b[^>]*>',
-  caseSensitive: false,
-);
 final _ankiCssHex6Re = RegExp(r'^#([0-9a-f]{6})$');
 final _ankiCssHex3Re = RegExp(r'^#([0-9a-f])([0-9a-f])([0-9a-f])$');
 final _ankiCssRgbRe = RegExp(
@@ -1478,50 +1506,10 @@ bool _importEvenSlashes(String s, int index) {
   return count.isEven;
 }
 
-int? _findBalancedSquare(String s, int contentStart) {
-  var i = contentStart;
-  var depth = 1;
-  while (i < s.length) {
-    final ch = s[i];
-    if (ch == '\\' &&
-        i + 1 < s.length &&
-        (s[i + 1] == '[' || s[i + 1] == ']')) {
-      i += 2;
-      continue;
-    }
-    if (ch == '[') depth++;
-    if (ch == ']') {
-      depth--;
-      if (depth == 0) return i;
-    }
-    i++;
-  }
-  return null;
-}
-
-/// 判断 `[E##...]` 在 HTML/文本中是否独占一行（周围仅空白或块级换行标签）。
-bool _isStandaloneInHtml(String s, int start, int end) {
-  final beforeLine = s.lastIndexOf('\n', start == 0 ? 0 : start - 1);
-  var before = s.substring(beforeLine < 0 ? 0 : beforeLine + 1, start);
-  before = before.replaceAll(_ankiStandaloneBreakTagRe, '\n');
-  final lastNl = before.lastIndexOf('\n');
-  if (lastNl >= 0) before = before.substring(lastNl + 1);
-  final afterLine = s.indexOf('\n', end);
-  var after = s.substring(end, afterLine < 0 ? s.length : afterLine);
-  after = after.replaceAll(_ankiStandaloneBreakTagRe, '\n');
-  final firstNl = after.indexOf('\n');
-  if (firstNl >= 0) after = after.substring(0, firstNl);
-  return before.trim().isEmpty && after.trim().isEmpty;
-}
-
 /// 在导入文本/HTML 中识别所有主流公式语法：
 /// Anki `\(...\)` / `\[...\]` / `[$]...[/$]` / `[$$]...[/$$]` / `[latex]...[/latex]` / `<anki-mathjax>`、
-/// 方括号 `[E#...#...]`、以及 Markdown/Obsidian `$$...$$` / `$...$`。
-_ImportMathMatch? _matchImportMath(
-  String s,
-  int pos, {
-  bool allowInlineE = false,
-}) {
+/// 以及 Markdown/Obsidian `$$...$$` / `$...$`。
+_ImportMathMatch? _matchImportMath(String s, int pos) {
   if (pos >= s.length) return null;
   final ch = s[pos];
   if (ch == '\\' && pos + 1 < s.length && _importEvenSlashes(s, pos)) {
@@ -1544,26 +1532,7 @@ _ImportMathMatch? _matchImportMath(
         final at = s.indexOf(r'\]', i);
         if (at < 0) return null;
         if (_importEvenSlashes(s, at)) {
-          var body = s.substring(pos + 2, at);
-          var inline = false;
-          // 兼容被预转义的 `\[E##...\]`
-          final formula = _escapedBracketFormulaInAnki.matchAsPrefix(body);
-          if (formula != null) {
-            final params = formula[1]!.isEmpty
-                ? const <String>[]
-                : formula[1]!.split(',');
-            body = body
-                .substring(formula.end)
-                .replaceAll(r'\[', '[')
-                .replaceAll(r'\]', ']');
-            inline =
-                allowInlineE ||
-                params.contains('inline') ||
-                (!params.contains('block') &&
-                    !body.contains('\n') &&
-                    !_isStandaloneInHtml(s, pos, at + 2));
-          }
-          return (body: body, inline: inline, end: at + 2);
+          return (body: s.substring(pos + 2, at), inline: false, end: at + 2);
         }
         i = at + 2;
       }
@@ -1586,23 +1555,6 @@ _ImportMathMatch? _matchImportMath(
         inline: tag == r'$',
         end: close + tag.length + 3,
       );
-    }
-    final formula = _bracketFormulaHeader.matchAsPrefix(s, pos);
-    if (formula != null && _importEvenSlashes(s, pos)) {
-      final close = _findBalancedSquare(s, formula.end);
-      if (close != null) {
-        final params = formula[1]!.isEmpty
-            ? const <String>[]
-            : formula[1]!.split(',');
-        final body = s.substring(formula.end, close);
-        final inline =
-            allowInlineE ||
-            params.contains('inline') ||
-            (!params.contains('block') &&
-                !body.contains('\n') &&
-                !_isStandaloneInHtml(s, pos, close + 1));
-        return (body: body, inline: inline, end: close + 1);
-      }
     }
   }
   if (ch == '<') {
@@ -1662,33 +1614,6 @@ _ImportMathMatch? _matchImportMath(
   return null;
 }
 
-/// 保留已有的合法卡片语法标签（`[T#...]` / `[P#...]` / `[F#...]` / `[Choice#...]`），
-/// 仅对普通中括号（如 `[1]`、`[n.]`）执行转义。
-String _escapePreservingCardTags(String text) {
-  if (!text.contains('[')) return text;
-  final out = StringBuffer();
-  var pos = 0;
-  var last = 0;
-  while (pos < text.length) {
-    if (text[pos] == '[') {
-      final m = _cardInlineTagHeader.matchAsPrefix(text, pos);
-      if (m != null) {
-        final close = _findBalancedSquare(text, m.end);
-        if (close != null) {
-          out.write(escapeCardSyntax(text.substring(last, pos)));
-          out.write(text.substring(pos, close + 1));
-          pos = close + 1;
-          last = pos;
-          continue;
-        }
-      }
-    }
-    pos++;
-  }
-  out.write(escapeCardSyntax(text.substring(last)));
-  return out.toString();
-}
-
 const _namedHtmlColors = <String, String>{
   'red': 'e53935',
   'crimson': 'dc143c',
@@ -1739,7 +1664,7 @@ List<String> _extractHtmlInlineStyles(String openTag) {
     final hex = _parseCssHexColor(
       colorAttr[1] ?? colorAttr[2] ?? colorAttr[3] ?? '',
     );
-    if (hex != null) codes.add('!$hex');
+    if (hex != null) codes.add('fg/#$hex');
   }
   final styleAttr = _ankiStyleAttrRe.firstMatch(openTag);
   if (styleAttr != null) {
@@ -1751,14 +1676,13 @@ List<String> _extractHtmlInlineStyles(String openTag) {
       final val = decl.substring(colon + 1).trim();
       if (prop == 'color') {
         final hex = _parseCssHexColor(val);
-        if (hex != null &&
-            !codes.any((c) => c.startsWith('!') && !c.startsWith('!!'))) {
-          codes.add('!$hex');
+        if (hex != null && !codes.any((c) => c.startsWith('fg/'))) {
+          codes.add('fg/#$hex');
         }
       } else if (prop == 'background-color' || prop == 'background') {
         final hex = _parseCssHexColor(val);
-        if (hex != null && !codes.any((c) => c.startsWith('!!'))) {
-          codes.add('!!$hex');
+        if (hex != null && !codes.any((c) => c.startsWith('bg/'))) {
+          codes.add('bg/#$hex');
         }
       } else if (prop == 'font-weight' &&
           (val.toLowerCase().contains('bold') ||

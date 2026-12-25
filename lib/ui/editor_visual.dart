@@ -273,20 +273,20 @@ class _LiveCardTextController extends TextEditingController {
   Color? _cachedOnSurfaceVariant;
 
   static final _inlinePattern = RegExp(
-    r'(\[T#([^#\n]+)#([^\]\n]+)\])'
-    r'|(\[F#([^#\n]*)#([^\]\n]+)\])'
-    r'|(\[E#[^#\n]*#([^\]\n]+)\])'
-    r'|(\[(?:Ref|Card)#[^#\n]*#([^\]\n]*)\])'
-    r'|(\*\*([^*\n]+)\*\*)'
+    r'(\*\*([^*\n]+)\*\*)'
     r'|(==([^=\n]+)==)'
+    r'|(\+\+([^+\n]+)\+\+)'
     r'|(~~([^~\n]+)~~)'
     r'|(`([^`\n]+)`)'
     r'|(\\\((.+?)\\\))'
+    r'|(\$([^\s$\n](?:[^$\n]*?[^\s$\n])?)\$)'
     r'|(\{\{c\d+::([^}\n]+)\}\})'
+    r'|(\{\{(?!type\b)([^}\n]+)\}\})'
+    r'|(\[([^\]\n]+)\]\(card:[^)\s\n]+\))'
     r'|(\*([^*\n]+)\*)',
+    caseSensitive: false,
   );
 
-  static final _blockHeadingTag = RegExp(r'^(\[P#(H[1-4])#)(.*)(\])$');
   static final _mdHeadingPrefix = RegExp(r'^(#{1,4}\s+)(.+)$');
   static final _mdQuotePrefix = RegExp(r'^(>\s+)(.+)$');
 
@@ -298,9 +298,11 @@ class _LiveCardTextController extends TextEditingController {
         case 0x5B: // [
         case 0x2A: // *
         case 0x3D: // =
+        case 0x2B: // +
         case 0x7E: // ~
         case 0x60: // `
         case 0x5C: // \
+        case 0x24: // $
         case 0x7B: // {
           return true;
       }
@@ -505,135 +507,77 @@ class _LiveCardTextController extends TextEditingController {
         final absStart = baseOffset + m.start;
         final absEnd = baseOffset + m.end;
         if (m[1] != null) {
-          final params = m[2]!.split(',');
-          final body = m[3]!;
-          final prefixLen = 4 + m[2]!.length;
-          final isCode = params.contains('C') || params.contains('code');
-          final isMark = params.contains('mark');
-          final decorations = <TextDecoration>[
-            if (params.contains('U')) TextDecoration.underline,
-            if (params.contains('S') ||
-                params.contains('del') ||
-                params.contains('strike'))
-              TextDecoration.lineThrough,
-          ];
-          pushStyled(
-            absStart,
-            absEnd,
-            full.substring(0, prefixLen),
-            body,
-            ']',
-            lineStyle.copyWith(
-              fontWeight: params.contains('B') ? FontWeight.w700 : null,
-              fontStyle: params.contains('I') ? FontStyle.italic : null,
-              decoration: decorations.isEmpty
-                  ? null
-                  : TextDecoration.combine(decorations),
-              color: isMark ? markFg : null,
-              fontFamily: isCode ? 'monospace' : null,
-            ),
-            pillKind: isMark
-                ? _LivePillKind.mark
-                : isCode
-                ? _LivePillKind.code
-                : null,
-            padPill: isCode,
-          );
-        } else if (m[4] != null) {
-          final body = m[6]!;
-          final prefixLen = 4 + m[5]!.length;
-          pushStyled(
-            absStart,
-            absEnd,
-            full.substring(0, prefixLen),
-            body,
-            ']',
-            lineStyle.copyWith(
-              color: c.onPrimaryContainer,
-              fontWeight: FontWeight.w600,
-            ),
-            pillKind: _LivePillKind.cloze,
-            padPill: true,
-          );
-        } else if (m[7] != null) {
-          final body = m[8]!;
-          final prefixLen = full.length - body.length - 1;
-          pushStyled(
-            absStart,
-            absEnd,
-            full.substring(0, prefixLen),
-            body,
-            ']',
-            lineStyle.copyWith(color: c.primary, fontStyle: FontStyle.italic),
-            pillKind: _LivePillKind.math,
-            padPill: true,
-          );
-        } else if (m[9] != null) {
-          final body = m[10]!;
-          final prefixLen = full.length - body.length - 1;
-          pushStyled(
-            absStart,
-            absEnd,
-            full.substring(0, prefixLen),
-            body,
-            ']',
-            lineStyle.copyWith(
-              color: c.primary,
-              decoration: TextDecoration.underline,
-            ),
-          );
-        } else if (m[11] != null) {
           pushStyled(
             absStart,
             absEnd,
             '**',
-            m[12]!,
+            m[2]!,
             '**',
             lineStyle.copyWith(fontWeight: FontWeight.w700),
           );
-        } else if (m[13] != null) {
+        } else if (m[3] != null) {
           pushStyled(
             absStart,
             absEnd,
             '==',
-            m[14]!,
+            m[4]!,
             '==',
             lineStyle.copyWith(color: markFg),
             pillKind: _LivePillKind.mark,
           );
-        } else if (m[15] != null) {
+        } else if (m[5] != null) {
+          pushStyled(
+            absStart,
+            absEnd,
+            '++',
+            m[6]!,
+            '++',
+            lineStyle.copyWith(decoration: TextDecoration.underline),
+          );
+        } else if (m[7] != null) {
           pushStyled(
             absStart,
             absEnd,
             '~~',
-            m[16]!,
+            m[8]!,
             '~~',
             lineStyle.copyWith(decoration: TextDecoration.lineThrough),
           );
-        } else if (m[17] != null) {
+        } else if (m[9] != null) {
           pushStyled(
             absStart,
             absEnd,
             '`',
-            m[18]!,
+            m[10]!,
             '`',
             lineStyle.copyWith(fontFamily: 'monospace'),
             pillKind: _LivePillKind.code,
             padPill: true,
           );
-        } else if (m[19] != null) {
+        } else if (m[11] != null) {
           pushStyled(
             absStart,
             absEnd,
             r'\(',
-            m[20]!,
+            m[12]!,
             r'\)',
             lineStyle.copyWith(color: c.primary, fontStyle: FontStyle.italic),
             pillKind: _LivePillKind.math,
             padPill: true,
           );
-        } else if (m[21] != null) {
-          final body = m[22]!;
+        } else if (m[13] != null) {
+          pushStyled(
+            absStart,
+            absEnd,
+            r'$',
+            m[14]!,
+            r'$',
+            lineStyle.copyWith(color: c.primary, fontStyle: FontStyle.italic),
+            pillKind: _LivePillKind.math,
+            padPill: true,
+          );
+        } else if (m[15] != null) {
+          final body = m[16]!;
           final prefixLen = full.length - body.length - 2;
           pushStyled(
             absStart,
@@ -648,12 +592,39 @@ class _LiveCardTextController extends TextEditingController {
             pillKind: _LivePillKind.cloze,
             padPill: true,
           );
-        } else if (m[23] != null) {
+        } else if (m[17] != null) {
+          pushStyled(
+            absStart,
+            absEnd,
+            '{{',
+            m[18]!,
+            '}}',
+            lineStyle.copyWith(
+              color: c.onPrimaryContainer,
+              fontWeight: FontWeight.w600,
+            ),
+            pillKind: _LivePillKind.cloze,
+            padPill: true,
+          );
+        } else if (m[19] != null) {
+          final label = m[20]!;
+          pushStyled(
+            absStart,
+            absEnd,
+            '[',
+            label,
+            full.substring(1 + label.length),
+            lineStyle.copyWith(
+              color: c.primary,
+              decoration: TextDecoration.underline,
+            ),
+          );
+        } else if (m[21] != null) {
           pushStyled(
             absStart,
             absEnd,
             '*',
-            m[24]!,
+            m[22]!,
             '*',
             lineStyle.copyWith(fontStyle: FontStyle.italic),
           );
@@ -668,7 +639,7 @@ class _LiveCardTextController extends TextEditingController {
       }
     }
 
-    // 逐行处理块级行首标记（如 `[P#H1#标题]`、`# 标题`、`> 引用`）及行内标记。
+    // 逐行处理块级行首标记（`# 标题`、`> 引用`）及行内标记。
     var lineStart = 0;
     while (lineStart <= raw.length) {
       final nl = raw.indexOf('\n', lineStart);
@@ -676,35 +647,12 @@ class _LiveCardTextController extends TextEditingController {
       final line = raw.substring(lineStart, lineEnd);
 
       final firstCu = line.isEmpty ? -1 : line.codeUnitAt(0);
-      final pHeading = firstCu == 0x5B
-          ? _blockHeadingTag.firstMatch(line)
-          : null;
       final mdHeading = firstCu == 0x23
           ? _mdHeadingPrefix.firstMatch(line)
           : null;
       final mdQuote = firstCu == 0x3E ? _mdQuotePrefix.firstMatch(line) : null;
 
-      if (pHeading != null) {
-        final prefix = pHeading[1]!;
-        final level = int.parse(pHeading[2]!.substring(1));
-        final body = pHeading[3]!;
-        final suffix = pHeading[4]!;
-        final boost = switch (level) {
-          1 => 6.0,
-          2 => 4.0,
-          3 => 2.0,
-          _ => 1.0,
-        };
-        final headingStyle = base.copyWith(
-          fontSize: (base.fontSize ?? 16) + boost,
-          fontWeight: FontWeight.w700,
-        );
-        final active = isRangeActive(lineStart, lineEnd);
-        final marker = active ? visibleMarkerStyle : hiddenMarkerStyle;
-        spans.add(TextSpan(text: prefix, style: marker));
-        pushInlineRange(body, lineStart + prefix.length, headingStyle);
-        spans.add(TextSpan(text: suffix, style: marker));
-      } else if (mdHeading != null) {
+      if (mdHeading != null) {
         final prefix = mdHeading[1]!;
         final body = mdHeading[2]!;
         final level = prefix.trim().length.clamp(1, 4);
@@ -823,11 +771,8 @@ class _VisualCardEditor extends StatefulWidget {
 }
 
 class _VisualCardEditorState extends State<_VisualCardEditor> {
-  static final _boldPattern = RegExp(
-    r'(\[T#B#([^\]\n]+)\])|(\*\*([^*\n]+)\*\*)',
-  );
+  static final _boldPattern = RegExp(r'\*\*([^*\n]+)\*\*');
   static final _mdHeadingLine = RegExp(r'^(#{1,4})[ \t]+(.*)$');
-  static final _pHeadingLine = RegExp(r'^\[P#H([1-4])#(.*)\]$');
 
   late CardDocument _doc;
   late String _syncedSource;
@@ -874,7 +819,7 @@ class _VisualCardEditorState extends State<_VisualCardEditor> {
         sel.isValid ? sel.baseOffset : text.length,
       );
       final slice = text.substring(line.start, line.end);
-      return _mdHeadingLine.hasMatch(slice) || _pHeadingLine.hasMatch(slice);
+      return _mdHeadingLine.hasMatch(slice);
     }
     return false;
   }
@@ -1375,21 +1320,15 @@ class _VisualCardEditorState extends State<_VisualCardEditor> {
       return;
     }
 
-    // 3. 普通段首行写完 `# 标题` / `[P#H1#标题]` 后按回车，立即拆成独立标题块 + 下方正文段。
+    // 3. 普通段首行写完 `# 标题` 后按回车，立即拆成独立标题块 + 下方正文段。
     if (loc.block.kind == CardBlockKind.paragraph && nextText.contains('\n')) {
       final nl = nextText.indexOf('\n');
       final firstLine = nextText.substring(0, nl);
       final rest = nextText.substring(nl + 1);
       final mdMatch = _mdHeadingLine.firstMatch(firstLine);
-      final pMatch = mdMatch == null
-          ? _pHeadingLine.firstMatch(firstLine)
-          : null;
-      if ((mdMatch != null && mdMatch[2]!.trim().isNotEmpty) ||
-          (pMatch != null && pMatch[2]!.trim().isNotEmpty)) {
-        final level = mdMatch != null
-            ? mdMatch[1]!.length.clamp(1, 4)
-            : int.parse(pMatch![1]!);
-        final titleText = (mdMatch != null ? mdMatch[2]! : pMatch![2]!).trim();
+      if (mdMatch != null && mdMatch[2]!.trim().isNotEmpty) {
+        final level = mdMatch[1]!.length.clamp(1, 4);
+        final titleText = mdMatch[2]!.trim();
         final heading = CardBlock.heading(level: level, text: titleText);
         final nextPara = CardBlock.paragraph(rest);
         final front = [..._doc.front];
@@ -1588,7 +1527,6 @@ class _VisualCardEditorState extends State<_VisualCardEditor> {
       CardBlockKind.reference => CardBlock.reference(
         cardId: block.referenceId,
         label: block.referenceLabel,
-        embed: block.referenceEmbed,
         rawSource: raw,
       ),
     };
@@ -1676,8 +1614,8 @@ class _VisualCardEditorState extends State<_VisualCardEditor> {
     );
     if (target == null) {
       wrapInlineFormat(
-        '[T#B#',
-        ']',
+        '**',
+        '**',
         placeholder: placeholder,
         targetBack: targetBack,
       );
@@ -1689,9 +1627,8 @@ class _VisualCardEditorState extends State<_VisualCardEditor> {
     final sel = target.selection;
     final match = _findBoldMatchAround(text, sel);
     if (match != null) {
-      final isTag = match[1] != null;
-      final prefixLen = isTag ? 5 : 2;
-      final body = isTag ? match[2]! : match[4]!;
+      const prefixLen = 2;
+      final body = match[1]!;
       final nextText = text.replaceRange(match.start, match.end, body);
       final newBase = (sel.baseOffset - prefixLen).clamp(
         match.start,
@@ -1711,8 +1648,8 @@ class _VisualCardEditorState extends State<_VisualCardEditor> {
       return;
     }
     wrapInlineFormat(
-      '[T#B#',
-      ']',
+      '**',
+      '**',
       placeholder: placeholder,
       targetBack: targetBack,
     );
@@ -1786,7 +1723,7 @@ class _VisualCardEditorState extends State<_VisualCardEditor> {
   }
 
   /// 点击底部「标题」按钮：
-  /// - 当前是标题块（或带 `# ` / `[P#H1#...]` 标题语法）时，立即取消标题格式还原为普通正文；
+  /// - 当前是标题块（或带 `# ` 标题语法）时，立即取消标题格式还原为普通正文；
   /// - 当前是普通单行段时原地转 H1，多行段时只把光标所在行拆成 H1；
   /// - 未激活任何文本块时新建空 H1 块（再点一次即可取消还原为空段落）。
   void toggleHeadingOnActiveBlock() {
@@ -1806,19 +1743,16 @@ class _VisualCardEditorState extends State<_VisualCardEditor> {
         return;
       }
 
-      // 2. 普通段落：只处理光标所在行，支持取消 `# ` / `[P#H1#...]` 或把当前行转为标题。
+      // 2. 普通段落：只处理光标所在行，支持取消 `# ` 或把当前行转为标题。
       if (block.kind == CardBlockKind.paragraph) {
         final line = _lineRangeAt(text, sel.baseOffset);
         final lineText = text.substring(line.start, line.end);
 
-        // 2a. 光标所在行已手写 `# 标题` 或 `[P#H1#标题]` -> 剥离标记取消标题。
+        // 2a. 光标所在行已手写 `# 标题` -> 剥离标记取消标题。
         final mdMatch = _mdHeadingLine.firstMatch(lineText);
-        final pMatch = mdMatch == null
-            ? _pHeadingLine.firstMatch(lineText)
-            : null;
-        if (mdMatch != null || pMatch != null) {
-          final stripped = mdMatch != null ? mdMatch[2]! : pMatch![2]!;
-          final prefixLen = mdMatch != null ? mdMatch[1]!.length : 6;
+        if (mdMatch != null) {
+          final stripped = mdMatch[2]!;
+          final prefixLen = mdMatch[1]!.length;
           final nextText = text.replaceRange(line.start, line.end, stripped);
           final nextOffset = (sel.baseOffset - prefixLen).clamp(
             line.start,

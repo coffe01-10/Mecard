@@ -348,7 +348,7 @@ void main() {
               body: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
                 child: ContentView(
-                  source: '[Pic#ID/$id1#]\n\n[Pic#ID/$id2#]',
+                  source: '![](media:$id1)\n\n![](media:$id2)',
                   store: store!,
                   revealed: true,
                   pendingMedia: {id1!: p1, id2!: p2},
@@ -464,7 +464,7 @@ void main() {
                 padding: const EdgeInsets.all(16),
                 child: ContentView(
                   source:
-                      '[Pic#ID/$longId#]\n\n一段正文\n\n[Pic#ID/$wideId#]\n\n[Pic#ID/$smallId#]',
+                      '![](media:$longId)\n\n一段正文\n\n![](media:$wideId)\n\n![](media:$smallId)',
                   store: store!,
                   revealed: true,
                   pendingMedia: {

@@ -1,14 +1,17 @@
 import 'package:drift/drift.dart';
 
 import '../algorithms/fsrs6.dart';
+import '../content/card_syntax.dart' show mayContainCardLink;
 import '../domain/entities.dart' show leechTag;
 import 'connection.dart';
 
-/// 从卡片正文中提取所有 `[Ref#ID/<id>#` 与 `[Card#ID/<id>#` 引用的目标卡片 ID。
-final _cardLinkTargetRe = RegExp(r'\[(?:Ref|Card)#ID/([^#\]\n]+)#');
+/// 从卡片正文中提取所有 `[显示文字](card:<id>)` 引用的目标卡片 ID。
+final _cardLinkTargetRe = RegExp(
+  r'(?<!\!)\[(?:\\.|[^\]\n])*\]\(card:([^)\s\n]+)\)',
+);
 
 Set<String> extractCardLinkTargets(String source, {String? excludeSelfId}) {
-  if (!source.contains('#ID/')) return const {};
+  if (!mayContainCardLink(source)) return const {};
   final targets = <String>{};
   for (final m in _cardLinkTargetRe.allMatches(source)) {
     final target = m[1]!;
@@ -564,7 +567,7 @@ class AppDatabase extends GeneratedDatabase {
     if (!existed || rebuild) {
       await customStatement('DELETE FROM card_links');
       final linkedRows = await rows(
-        "SELECT id, source FROM cards WHERE instr(source, '#ID/') > 0",
+        "SELECT id, source FROM cards WHERE instr(source, '(card:') > 0",
       );
       if (linkedRows.isNotEmpty) {
         await batch((b) {

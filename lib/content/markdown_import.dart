@@ -34,10 +34,10 @@ class MarkdownImportOptions {
   /// 显式卡片分隔行（默认 `===CARD===`）。
   final bool enableCardDelimiter;
 
-  /// 将 `==高亮内容==` 转为 Mecard 分组挖空 `[F#1#...]`。
+  /// 将 `==高亮内容==` 转为 Mecard 分组挖空 `{{c1::...}}`。
   final bool enableHighlightCloze;
 
-  /// 将 `{{c1::内容}}` 转为 Mecard 分组挖空 `[F#1#...]`。
+  /// 将 `{{c1::内容}}` 保留为 Mecard 分组挖空。
   final bool enableAnkiCloze;
 
   /// 将 Markdown 标题层级自动映射为卡片章节。
@@ -1127,18 +1127,16 @@ Future<String> _convertMarkdownSegment(
     return '$openSentinel$id$closeSentinel';
   }
 
-  // 1. 保护围栏代码块（内部只转义中括号与答案线，原样保留代码）。
+  // 1. 保护围栏代码块（原样保留）。
   var work = _protectFencedCodeBlocks(text, stash);
 
-  // 2. 保护块级公式 $$...$$ -> [E##...]
+  // 2. 保护块级公式 $$...$$
   work = _replaceDollarMath(work, blockOnly: true, stash: stash);
 
   // 3. 保护行内代码 `...`
-  work = work.replaceAllMapped(RegExp(r'`([^`\n]+)`'), (m) {
-    return stash('`${escapeCardSyntax(m[1]!)}`');
-  });
+  work = work.replaceAllMapped(RegExp(r'`([^`\n]+)`'), (m) => stash(m[0]!));
 
-  // 4. 保护行内公式 $...$ -> [E#inline#...]
+  // 4. 保护行内公式 $...$
   work = _replaceDollarMath(work, blockOnly: false, stash: stash);
 
   // 5. 图片链接 ![alt](path) 与 Obsidian ![[img.png]]
@@ -1158,11 +1156,11 @@ Future<String> _convertMarkdownSegment(
     work = _replaceHighlightClozes(work, usedClozeGroups, stash);
   }
 
-  // 7. 常用行内格式：**加粗** / *斜体*
+  // 7. 规范化常见行内格式（__加粗__ / _斜体_ -> **加粗** / *斜体*）
   work = _replaceInlineFormatting(work, stash);
 
-  // 8. 剩余普通文本转义中括号与独立 ---
-  work = escapeAnswerLines(escapeCardSyntax(work));
+  // 8. 剩余正文中避免意外出现的独立 --- 被误拆为答案线
+  work = escapeAnswerLines(work);
 
   // 9. 递归展开所有占位符
   final tokenPattern = RegExp(
@@ -1191,8 +1189,7 @@ String _protectFencedCodeBlocks(String text, String Function(String) stash) {
       block.add(line);
       if (trimmed.startsWith(fenceMarker) &&
           trimmed.replaceAll(fenceMarker[0], '').isEmpty) {
-        final safe = escapeAnswerLines(escapeCardSyntax(block.join('\n')));
-        out.add(stash(safe));
+        out.add(stash(block.join('\n')));
         block.clear();
         fenceMarker = null;
       }
@@ -1207,7 +1204,7 @@ String _protectFencedCodeBlocks(String text, String Function(String) stash) {
     out.add(line);
   }
   if (block.isNotEmpty) {
-    out.add(stash(escapeAnswerLines(escapeCardSyntax(block.join('\n')))));
+    out.add(stash(block.join('\n')));
   }
   return out.join('\n');
 }
@@ -1223,10 +1220,9 @@ String _replaceDollarMath(
     if (text[pos] == r'$') {
       final matched = _matchDollarMathInMarkdown(text, pos);
       if (matched != null && (!blockOnly || !matched.inline)) {
-        final safeBody = _sanitizeFormulaBrackets(matched.body);
         final token = matched.inline
-            ? '[E#inline#$safeBody]'
-            : '[E##$safeBody]';
+            ? '\$${matched.body}\$'
+            : '\$\$${matched.body}\$\$';
         buf.write(stash(token));
         pos = matched.end;
         continue;
@@ -1236,29 +1232,6 @@ String _replaceDollarMath(
     pos++;
   }
   return buf.toString();
-}
-
-/// 确保公式内部方括号成对平衡，避免提前截断外层 `[E#...#...]`。
-String _sanitizeFormulaBrackets(String body) {
-  var depth = 0;
-  var balanced = true;
-  for (var i = 0; i < body.length; i++) {
-    if (body[i] == '\\' && i + 1 < body.length) {
-      i++;
-      continue;
-    }
-    if (body[i] == '[') {
-      depth++;
-    } else if (body[i] == ']') {
-      depth--;
-      if (depth < 0) {
-        balanced = false;
-        break;
-      }
-    }
-  }
-  if (balanced && depth == 0) return body;
-  return body.replaceAll('[', r'\lbrack ').replaceAll(']', r'\rbrack ');
 }
 
 Future<String> _replaceImages(
@@ -1285,7 +1258,7 @@ Future<String> _replaceImages(
           key,
           () => ImportMedia(key, loaded.name, loaded.bytes),
         );
-        return stash('[Pic#ID/$key#]');
+        return stash(formatImageMarkup(key));
       }
       warnings.add('未能从笔记目录或 Vault 加载有效图片：$cleanRef');
       return stash(escapeCardSyntax('[图片未找到：$cleanRef]'));
@@ -1384,11 +1357,9 @@ String _replaceAnkiClozes(
           }
         }
         final inner = _convertInnerText(body, stash);
-        final cleanHint = hint?.replaceAll(RegExp(r'[\r\n#,]'), ' ').trim();
-        final params = (cleanHint != null && cleanHint.isNotEmpty)
-            ? '$safeGroup,hint/$cleanHint'
-            : '$safeGroup';
-        buf.write(stash('[F#$params#$inner]'));
+        buf.write(
+          stash(formatClozeMarkup(inner, group: safeGroup, hint: hint)),
+        );
         pos = closeAt + 2;
         continue;
       }
@@ -1418,13 +1389,13 @@ String _replaceHighlightClozes(
     if (raw.trim().isEmpty) return m[0]!;
     final group = allocateGroup();
     final inner = _convertInnerText(raw, stash);
-    return stash('[F#$group#$inner]');
+    return stash(formatClozeMarkup(inner, group: group));
   });
 }
 
 String _convertInnerText(String raw, String Function(String) stash) {
   var work = _replaceInlineFormatting(raw, stash);
-  work = escapeAnswerLines(escapeCardSyntax(work));
+  work = escapeAnswerLines(work);
   return work;
 }
 
@@ -1433,20 +1404,20 @@ String _replaceInlineFormatting(String text, String Function(String) stash) {
   // 粗斜体 ***text***
   work = work.replaceAllMapped(
     RegExp(r'(?<!\*)\*\*\*([^\s*](?:[^\n*]*?[^\s*])?)\*\*\*(?!\*)'),
-    (m) => stash('[T#B#[T#I#${escapeCardSyntax(m[1]!)}]]'),
+    (m) => stash('***${m[1]!}***'),
   );
   // 加粗 **text**
   work = work.replaceAllMapped(
     RegExp(r'(?<!\*)\*\*([^\s*](?:[^\n]*?[^\s*])?)\*\*(?!\*)'),
     (m) {
       final inner = _replaceItalicOnly(m[1]!, stash);
-      return stash('[T#B#${escapeCardSyntax(inner)}]');
+      return stash('**$inner**');
     },
   );
-  // 加粗 __text__（避开单词内部下划线）
+  // 加粗 __text__（转为标准 **text**，避开单词内部下划线）
   work = work.replaceAllMapped(
     RegExp(r'(?<![A-Za-z0-9_])__([^\s_](?:[^\n]*?[^\s_])?)__(?![A-Za-z0-9_])'),
-    (m) => stash('[T#B#${escapeCardSyntax(m[1]!)}]'),
+    (m) => stash('**${m[1]!}**'),
   );
   // 斜体 *text* 与 _text_
   work = _replaceItalicOnly(work, stash);
@@ -1456,11 +1427,11 @@ String _replaceInlineFormatting(String text, String Function(String) stash) {
 String _replaceItalicOnly(String text, String Function(String) stash) {
   var work = text.replaceAllMapped(
     RegExp(r'(?<!\*)\*([^\s*](?:[^\n*]*?[^\s*])?)\*(?!\*)'),
-    (m) => stash('[T#I#${escapeCardSyntax(m[1]!)}]'),
+    (m) => stash('*${m[1]!}*'),
   );
   work = work.replaceAllMapped(
     RegExp(r'(?<![A-Za-z0-9_])_([^\s_](?:[^\n_]*?[^\s_])?)_(?![A-Za-z0-9_])'),
-    (m) => stash('[T#I#${escapeCardSyntax(m[1]!)}]'),
+    (m) => stash('*${m[1]!}*'),
   );
   return work;
 }

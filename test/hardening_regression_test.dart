@@ -240,7 +240,7 @@ void main() {
       StudyCard(
         id: 'c_media',
         deckId: 'd_media',
-        source: ids.map((id) => '[Pic#ID/$id#]').join('\n'),
+        source: ids.map((id) => '![](media:$id)').join('\n'),
       ),
     );
     final zipBytes = await exportDeckAsMarkdownZip(store, 'd_media');

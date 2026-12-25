@@ -145,7 +145,7 @@ LibraryHealthReport _scanLibraryHealthWorker(
   final emptyCards = <LibraryHealthCard>[];
   final parser = CardSyntaxParser();
   for (final source in retainedSources) {
-    if (source.contains('ID/')) {
+    if (mayContainMediaRef(source)) {
       usedMedia.addAll(mediaIdsIn(source));
       usedMedia.addAll(
         _contentNodes(parser.parse(source).nodes).map(_mediaId).nonNulls,
@@ -157,12 +157,13 @@ LibraryHealthReport _scanLibraryHealthWorker(
     final source = row['source'] as String;
     final mnemonic = row['mnemonic'] as String? ?? '';
     // 快速路径：不含媒体/引用/语法特征且非空白的纯文本卡，跳过 AST 构建与节点遍历。
-    if (!source.contains('ID/') &&
+    if (!mayContainMediaRef(source) &&
+        !mayContainCardLink(source) &&
         source.trim().isNotEmpty &&
         !parser.mayContainSyntax(source)) {
       continue;
     }
-    if (media.isNotEmpty && source.contains('ID/')) {
+    if (media.isNotEmpty && mayContainMediaRef(source)) {
       usedMedia.addAll(mediaIdsIn(source));
     }
     final parsed = parser.parse(source);
@@ -180,7 +181,7 @@ LibraryHealthReport _scanLibraryHealthWorker(
         }
       }
       if (_isReference(node)) {
-        final id = node.param('ID/') ?? '';
+        final id = node.param('id/') ?? '';
         if (!cardIds.contains(id)) broken.add(id);
       }
     }
@@ -281,7 +282,7 @@ Iterable<String> _savedMediaSources(List<Map<String, dynamic>> settings) sync* {
 String? _mediaId(ContentNode node) {
   final id = switch (node.kind) {
     'Mask' => node.mask?.mediaId,
-    'Pic' || 'Audio' => node.param('ID/'),
+    'Pic' || 'Audio' => node.param('id/'),
     _ => null,
   };
   return id == null || id.isEmpty ? null : id;
@@ -312,8 +313,7 @@ Iterable<ContentNode> _contentNodes(List<ContentNode> nodes) sync* {
   }
 }
 
-bool _isReference(ContentNode node) =>
-    node.kind == 'Ref' || node.kind == 'Card';
+bool _isReference(ContentNode node) => node.kind == 'Ref';
 
 bool _hasCardContent(String mnemonic, Iterable<ContentNode> nodes) =>
     mnemonic.trim().isNotEmpty || nodes.any(_hasContent);
@@ -327,41 +327,43 @@ bool _hasContent(ContentNode node) {
     return false;
   }
   return ((node.kind == 'Pic' || node.kind == 'Audio') &&
-          node.param('ID/')?.isNotEmpty == true) ||
+          node.param('id/')?.isNotEmpty == true) ||
       node.text.trim().isNotEmpty;
 }
 
-final _referenceHeader = RegExp(r'\[(Ref|Card)#([^\r\n#\[\]]*)#');
-final _labelSyntax = RegExp(r'\\[\[\]$*`~]|[\[\]$*`~]');
+final _referenceLinkRe = RegExp(
+  r'(?<!\!)\[((?:\\.|[^\]\n])*)\]\(card:([^)\s\n]+)\)',
+);
 final _labelSeparatorLine = RegExp(r'^---(?=\r?$)', multiLine: true);
 
-/// 清理正文中实际可点击的悬空引用，保留其显示文本。
+/// 清理正文中实际可点击的悬空引用 `[label](card:<id>)`，保留其显示文本。
 String stripBrokenReferences(String source, Set<String> existingCardIds) {
-  if (!source.contains('[Ref#') && !source.contains('[Card#')) return source;
-  var marker = '\u0000';
+  if (!mayContainCardLink(source)) return source;
+  var marker = '\uE050';
   while (source.contains(marker)) {
-    marker += '\u0000';
+    marker += '\uE050';
   }
-  final candidates = <Match>[];
+  final candidates = <RegExpMatch>[];
   // 表格和 Markdown 引用块会重排节点偏移。给候选项临时编号，再由解析器
   // 识别实际引用，避免改动转义示例、代码、公式或其他节点内的字面内容。
-  final numbered = source.replaceAllMapped(_referenceHeader, (match) {
+  final numbered = source.replaceAllMapped(_referenceLinkRe, (match) {
     final index = candidates.length;
-    candidates.add(match);
-    return '[${match[1]}#${match[2]},$marker$index#';
+    candidates.add(match as RegExpMatch);
+    return '[${match[1]}](card:${match[2]}$marker$index)';
   });
   if (candidates.isEmpty) return source;
 
   final parser = CardSyntaxParser();
   final active = <int>{};
   for (final node in _contentNodes(parser.parse(numbered).nodes)) {
-    // 单元格的反斜杠转义已由解析器处理，按渲染实际使用的 ID 判断。
-    if (!_isReference(node) ||
-        existingCardIds.contains(node.param('ID/') ?? '')) {
-      continue;
-    }
-    final index = node.param(marker);
-    if (index != null) active.add(int.parse(index));
+    if (!_isReference(node)) continue;
+    final rawId = node.param('id/') ?? '';
+    final markerPos = rawId.lastIndexOf(marker);
+    if (markerPos < 0) continue;
+    final targetId = rawId.substring(0, markerPos);
+    if (existingCardIds.contains(targetId)) continue;
+    final idx = int.tryParse(rawId.substring(markerPos + marker.length));
+    if (idx != null) active.add(idx);
   }
   if (active.isEmpty) return source;
 
@@ -369,32 +371,30 @@ String stripBrokenReferences(String source, Set<String> existingCardIds) {
   var copied = 0;
   for (final (index, match) in candidates.indexed) {
     if (!active.contains(index)) continue;
-    final end = _referenceEnd(source, match.end);
-    if (end == null) continue;
-    final label = source.substring(match.end, end).replaceAllMapped(
-      _labelSyntax,
-      (match) {
-        final text = match[0]!;
-        return text.length == 1 ? '\\$text' : text;
-      },
-    );
+    final rawLabel = match[1]!;
+    final unescapedLabel = rawLabel
+        .replaceAll(r'\[', '[')
+        .replaceAll(r'\]', ']')
+        .replaceAll(r'\\', r'\');
+    final safeLabel = unescapedLabel.trim().isEmpty
+        ? ''
+        : escapeCardSyntax(unescapedLabel);
     final beforeLabel = match.start == 0 ? '\n' : source[match.start - 1];
-    final afterLabel = end + 1 == source.length ? '\n' : source[end + 1];
+    final afterLabel = match.end == source.length ? '\n' : source[match.end];
     result
       ..write(source.substring(copied, match.start))
       ..write(
-        label.trim().isEmpty
+        safeLabel.isEmpty
             ? ''
-            : label.replaceAllMapped(_labelSeparatorLine, (line) {
+            : safeLabel.replaceAllMapped(_labelSeparatorLine, (line) {
                 final startsLine =
                     line.start > 0 || '\r\n'.contains(beforeLabel);
                 final endsLine =
-                    line.end < label.length || '\r\n'.contains(afterLabel);
-                // 让独占一行的三个连字符继续以普通文字显示。
+                    line.end < safeLabel.length || '\r\n'.contains(afterLabel);
                 return startsLine && endsLine ? '--- ' : '---';
               }),
       );
-    copied = end + 1;
+    copied = match.end;
   }
   final rewritten = (result..write(source.substring(copied))).toString();
   final before = parser.parse(source);
@@ -422,7 +422,6 @@ bool _preservesSyntax(ParsedContent before, ParsedContent after) {
 }
 
 Iterable<Object> _syntaxStructure(ParsedContent content) sync* {
-  // 捕捉显示文本意外变成语法，以及解析器仍接受的空选项或错位的匹配分隔符。
   for (final node in _contentNodes(content.nodes)) {
     if (node.kind == 'text' || _isReference(node)) continue;
     yield (node.kind, node.params.join(','));
@@ -437,21 +436,6 @@ Iterable<Object> _syntaxStructure(ParsedContent content) sync* {
       }
     }
   }
-}
-
-int? _referenceEnd(String source, int bodyStart) {
-  var depth = 1;
-  for (var i = bodyStart; i < source.length; i++) {
-    final char = source[i];
-    if (char == '\\' && i + 1 < source.length && '[]'.contains(source[i + 1])) {
-      i++;
-    } else if (char == '[') {
-      depth++;
-    } else if (char == ']' && --depth == 0) {
-      return i;
-    }
-  }
-  return null;
 }
 
 Future<int> fixBrokenReferences(

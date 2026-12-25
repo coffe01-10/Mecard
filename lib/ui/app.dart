@@ -522,7 +522,7 @@ class _ShellState extends State<_Shell> {
         payload.fileName ?? 'shared_image.png',
         payload.bytes!,
       );
-      initialSource = '[Pic#ID/$id#]\n---\n';
+      initialSource = '${formatImageMarkup(id)}\n---\n';
     } else {
       initialSource = '${payload.text ?? ''}\n---\n';
     }

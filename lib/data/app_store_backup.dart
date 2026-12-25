@@ -43,7 +43,8 @@ mixin _AppStoreBackupMixin on _AppStoreBase, _AppStoreStudyMixin {
   Future<Set<String>> _referencedMediaIds() async {
     final used = <String>{};
     for (final row in await db.rows(
-      "SELECT source FROM cards WHERE instr(source, 'ID/') > 0",
+      "SELECT source FROM cards WHERE instr(source, '(media:') > 0 "
+      "OR instr(source, '(mask:') > 0 OR instr(source, '(audio:') > 0",
     )) {
       used.addAll(mediaIdsIn(row['source'] as String));
     }
@@ -53,13 +54,13 @@ mixin _AppStoreBackupMixin on _AppStoreBase, _AppStoreStudyMixin {
       try {
         final draft = decodeObject(row['value'] as String);
         final source = draft['source'];
-        if (source is String && source.contains('ID/')) {
+        if (source is String && mayContainMediaRef(source)) {
           used.addAll(mediaIdsIn(source));
         }
       } catch (_) {}
     }
     for (final template in await customCardTemplates()) {
-      if (template.content.contains('ID/')) {
+      if (mayContainMediaRef(template.content)) {
         used.addAll(mediaIdsIn(template.content));
       }
     }

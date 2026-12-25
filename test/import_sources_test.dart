@@ -324,12 +324,12 @@ void main() {
       expect(result.media.single.bytes, apkgPng);
       expect(
         basic.source,
-        '[T#B#线粒体]的作用？\n\n[Pic#ID/$id#]\n---\n产生 ATP & 能量 \\[1\\]',
+        '**线粒体**的作用？\n\n![](media:$id)\n---\n产生 ATP & 能量 \\[1\\]',
       );
       final cloze = result.entries[1];
       expect(cloze.chapter, '遗传');
-      expect(cloze.source, contains('[F#1#脱氧核苷酸]'));
-      expect(cloze.source, contains('[F#2#双螺旋]'));
+      expect(cloze.source, contains('{{c1::脱氧核苷酸}}'));
+      expect(cloze.source, contains('{{c2::双螺旋}}'));
       expect(cloze.source, contains(r'\(A=T\)'));
       for (final e in result.entries) {
         expect(
@@ -360,56 +360,44 @@ void main() {
           'Text': r'公式挖空 \(E = {{c1::mc^2}}\) 与挖空公式 {{c2::\(\frac{a}{b}\)}}',
         }),
       );
-      expect(nested, contains(r'\(E = [F#1#mc^2]\)'));
-      expect(nested, contains(r'[F#2#\(\frac{a}{b}\)]'));
+      expect(nested, contains(r'\(E = {{c1::mc^2}}\)'));
+      expect(nested, contains(r'{{c2::\(\frac{a}{b}\)}}'));
       expect(CardSyntaxParser().parse(nested).issues, isEmpty);
-      // Anki 导入兼容方括号公式/标签、美元符公式、MathJax 标签与常见 HTML 样式
-      final mixed = converter.convert(
-        r'<b>(1)</b> 平均误差 ME = [E##ME=\frac{1}{n}\sum_{i=1}^{n}(Y_i-F_i)]，说明。<br>'
-        r'[E##a^2+b^2=c^2]<br>'
-        r'保留标签 [T#B#重点] 与 [F#1#答案] 和普通 [1]。',
-      );
-      expect(
-        mixed,
-        contains(
-          r'[T#B#(1)] 平均误差 ME = \(ME=\frac{1}{n}\sum_{i=1}^{n}(Y_i-F_i)\)，说明。',
-        ),
-      );
-      expect(mixed, contains(r'\[a^2+b^2=c^2\]'));
-      expect(mixed, contains('[T#B#重点]'));
-      expect(mixed, contains('[F#1#答案]'));
-      expect(mixed, contains(r'\[1\]'));
-      expect(CardSyntaxParser().parse(mixed).issues, isEmpty);
 
+      // Anki 导入兼容美元符公式、MathJax 标签、HTML 行内样式并转义普通方括号与货币符号
       final richMath = converter.convert(
-        r'售价 $50 和 $100，公式 $x+y$、$$E=mc^2$$、'
+        r'<b>(1)</b> 售价 $50 和 $100，普通 [1]，公式 $x+y$、$$E=mc^2$$、'
         r'<anki-mathjax>\alpha</anki-mathjax>、'
         r'<script type="math/tex; mode=display">\beta</script>，'
         r'H<sub>2</sub>O、x<sup>2</sup>、<s>旧</s>、<mark>亮</mark>、'
         r'<span style="color:#e53935">红</span>',
       );
-      expect(richMath, contains(r'售价 $50 和 $100'));
+      expect(richMath, contains('**(1)**'));
+      expect(richMath, contains(r'\[1\]'));
       expect(richMath, contains(r'\(x+y\)'));
       expect(richMath, contains(r'\[E=mc^2\]'));
       expect(richMath, contains(r'\(\alpha\)'));
       expect(richMath, contains(r'\[\beta\]'));
-      expect(richMath, contains('H[T#down#2]O'));
-      expect(richMath, contains('x[T#up#2]'));
-      expect(richMath, contains('[T#S#旧]'));
-      expect(richMath, contains('[T#!!fff59d#亮]'));
-      expect(richMath, contains('[T#!e53935#红]'));
-      expect(CardSyntaxParser().parse(richMath).issues, isEmpty);
+      expect(richMath, contains('H~2~O'));
+      expect(richMath, contains('x^2^'));
+      expect(richMath, contains('~~旧~~'));
+      expect(richMath, contains('==亮=='));
+      expect(richMath, contains('[红]{#e53935}'));
+      final parsedRich = CardSyntaxParser().parse(richMath);
+      expect(parsedRich.issues, isEmpty);
+      expect(parsedRich.plainText, contains(r'售价 $50 和 $100'));
 
       // 表格导入同样保留标准公式并转义普通中括号
       final table = ImportTable([
         ['题', '答'],
-        [r'区间 \(x \in [0, 1)\) 与 [n.]', r'[E##a^2+b^2=c^2]'],
+        [r'区间 \(x \in [0, 1)\) 与 [n.]', r'$$a^2+b^2=c^2$$'],
       ]);
       final entries = tableEntries(table, const TableMapping());
       expect(
         entries.single.source,
         r'区间 \(x \in [0, 1)\) 与 \[n.\]'
-        '\n---\n[E##a^2+b^2=c^2]',
+        '\n---\n'
+        r'$$a^2+b^2=c^2$$',
       );
       // 损坏的文件给出可读错误
       await expectLater(
@@ -423,12 +411,12 @@ void main() {
 
       // 音频标记转为可播放的音频引用，缺失文件保留文件名
       final audioHtml = AnkiHtml((name) => name == 'hi.mp3' ? 'm1' : null);
-      expect(audioHtml.convert('单词[sound:hi.mp3]'), '单词\n[Audio#ID/m1#hi.mp3]');
+      expect(audioHtml.convert('单词[sound:hi.mp3]'), '单词\n![hi.mp3](audio:m1)');
       expect(
         audioHtml.convert(
           '<audio controls><source src="x.ogg"><source src="hi.mp3">不支持</audio>',
         ),
-        '[Audio#ID/m1#hi.mp3]',
+        '![hi.mp3](audio:m1)',
       );
       expect(audioHtml.convert('[sound:lost.mp3]'), r'\[音频缺失 lost.mp3\]');
       expect(
@@ -540,21 +528,15 @@ void main() {
       final imported = await readApkg(
         buildApkg(withAudio: true, withTts: true),
       );
-      expect(
-        imported.entries.first.source,
-        contains('[Speak#lang/zh-CN,speed/0.8#'),
-      );
+      expect(imported.entries.first.source, contains('(tts:zh-CN@0.8'));
       await store.putDeck(DeckData(id: 'tts', name: '朗读'));
       await store.importEntries('tts', imported.entries, media: imported.media);
       final ttsShared = decodeDeckPackage(await store.exportDeckPackage('tts'));
-      expect(
-        ttsShared.entries.any((e) => e.source.contains('[Speak#')),
-        isTrue,
-      );
+      expect(ttsShared.entries.any((e) => e.source.contains('(tts:')), isTrue);
       await store.restore(await store.backup());
       expect(
         (await store.cards(deckId: 'tts'))
-            .any((c) => c.source.contains('[Speak#')),
+            .any((c) => c.source.contains('(tts:')),
         isTrue,
       );
     });
@@ -570,7 +552,7 @@ void main() {
         StudyCard(
           id: 'c1',
           deckId: 'd',
-          source: '图\n[Pic#ID/$media#]\n---\n答',
+          source: '图\n![](media:$media)\n---\n答',
           chapter: '一',
           tags: ['图片'],
           plan: 'active',
@@ -613,15 +595,13 @@ void main() {
         ),
       );
       expect(() => decodeDeckPackage(Uint8List(3)), throwsFormatException);
-      // 图片和音频引用按映射替换，其他参数保持不变
+      // 图片和音频引用按映射替换，其他属性保持不变
       expect(
-        remapMediaIds('[Pic#ID/a,W/100#] [Pic#ID/b#] [Audio#ID/a#读音]', {
-          'a': 'x',
-        }),
-        '[Pic#ID/x,W/100#] [Pic#ID/b#] [Audio#ID/x#读音]',
+        remapMediaIds('![说明](media:a) ![](media:b) ![读音](audio:a)', {'a': 'x'}),
+        '![说明](media:x) ![](media:b) ![读音](audio:x)',
       );
       expect(
-        mediaIdsIn('[Pic#ID/a#][Pic#W/1,ID/b#][Audio#ID/c#读音][Audio#ID/a#]'),
+        mediaIdsIn('![](media:a)![图](media:b)![读音](audio:c)![读音](audio:a)'),
         ['a', 'b', 'c'],
       );
       // 分享包使用 .mdeck 扩展名并正常解析标准格式分享包

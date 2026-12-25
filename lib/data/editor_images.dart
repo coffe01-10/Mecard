@@ -31,7 +31,7 @@ extension EditorImages on AppStore {
               'INSERT OR REPLACE INTO media VALUES (?,?,?)',
               [file.id, file.name, file.bytes],
             );
-            final text = '\n[Pic#ID/${file.id}#]\n';
+            final text = '\n${formatImageMarkup(file.id)}\n';
             source = source.replaceRange(cursor, cursor, text);
             cursor += text.length;
           }

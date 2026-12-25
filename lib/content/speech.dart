@@ -39,7 +39,7 @@ List<ContentNode> cardMediaNodes(
 }) {
   final result = <ContentNode>[];
   void collect(ContentNode node) {
-    if ((node.kind == 'Audio' && (node.param('ID/') ?? '').isNotEmpty) ||
+    if ((node.kind == 'Audio' && (node.param('id/') ?? '').isNotEmpty) ||
         (node.kind == 'Speak' && node.text.trim().isNotEmpty)) {
       result.add(node);
     }

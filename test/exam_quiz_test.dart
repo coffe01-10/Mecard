@@ -176,15 +176,15 @@ void main() {
   testWidgets('混合模考保活作答并通过答题卡交卷、复盘、纳入计划和重考', (tester) async {
     await put(
       'choice',
-      '选择天体 [Ref#ID/choice#参考卡]\n'
-          '[Choice#fixed,multi#\n* 水星\n- 月球\n* 火星\n]\n---\n选择题解析',
+      '选择天体 [参考卡](card:choice)\n'
+          ':::choice fixed multi\n* 水星\n- 月球\n* 火星\n:::\n---\n选择题解析',
     );
-    await put('type', '拼写题题干\n[Type#hint/英语单词#quartz]\n---\n拼写题解析');
+    await put('type', '拼写题题干\n{{type::quartz::英语单词}}\n---\n拼写题解析');
     await put('subjective', '主观题题干\n---\n主观标准答案');
     await put('blank', '保留未答题\n---\n未答题标准答案');
     await put(
       'match',
-      '连线题题干\n[Match#fixed#\n甲类 => 一组\n乙类 => 二组\n]\n---\n匹配题解析',
+      '连线题题干\n:::match fixed\n甲类 => 一组\n乙类 => 二组\n:::\n---\n匹配题解析',
       plan: 'active',
     );
     final cards = await store.cards(deckId: deck.id);
@@ -341,9 +341,9 @@ void main() {
       final image = await store.addMedia('mask.png', onePixelPng);
       await put(
         'hidden',
-        '原生挖空：[F#1,hint/线索#原生隐藏答案]\n'
+        '原生挖空：{{c1::原生隐藏答案::线索}}\n'
             'Anki 挖空：{{c2::Anki隐藏答案::提示词}}\n'
-            '[Mask#ID/$image#1:0.1,0.1,0.5,0.5]',
+            '![](mask:$image#1:0.1,0.1,0.5,0.5)',
       );
       await openSetup(tester);
       await _start(tester);
@@ -379,10 +379,10 @@ void main() {
     await resetExamStore(tester);
     {
       const source =
-          '公式 [E#inline#x=[F#1#12345]]\n\n'
+          '公式 \$x={{c1::12345}}\$\n\n'
           '| 定义 | 作答 |\n'
           '| --- | --- |\n'
-          '| 第一项 | [F#2,hint/表格线索#表格保密答案] |';
+          '| 第一项 | {{c2::表格保密答案::表格线索}} |';
       await put('nested-cloze', source);
       await openSetup(tester);
       await _start(tester);
@@ -412,8 +412,8 @@ void main() {
       await put(
         'at-deadline',
         matching
-            ? '[Match#fixed#\n甲类 => 一组\n乙类 => 二组\n]'
-            : '[Choice#fixed#\n* 水星\n- 月球\n]',
+            ? ':::match fixed\n甲类 => 一组\n乙类 => 二组\n:::'
+            : ':::choice fixed\n* 水星\n- 月球\n:::',
       );
       await openSetup(tester, timeLimit: const Duration(seconds: 10));
       await _start(tester);

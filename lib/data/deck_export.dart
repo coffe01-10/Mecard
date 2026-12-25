@@ -174,47 +174,16 @@ class _MediaCollector {
   final Set<String> _usedNames = {};
   final Set<String> _missingIds = {};
 
-  /// 零正则提取单卡中 `[Pic/Audio/Mask#...ID/xxx...#` 媒体 ID 并直接累计到全局集合与引用计数。
+  /// 提取单卡中 `![...](media:|mask:|audio:<id>)` 引用的媒体 ID 并累计到全局集合与引用计数。
+  static final _mediaRefRe = RegExp(
+    r'!\[(?:\\.|[^\]\n])*\]\((?:media|mask|audio):([^)#\s\n]+)(?:#[^)\n]*)?\)',
+  );
+
   void _collectMediaIds(String source, Set<String> ids) {
-    var pos = 0;
-    final len = source.length;
-    while (pos < len) {
-      final hit = source.indexOf('ID/', pos);
-      if (hit < 0) break;
-      final idStart = hit + 3;
-      var idEnd = idStart;
-      while (idEnd < len) {
-        final cu = source.codeUnitAt(idEnd);
-        if (cu == 0x23 ||
-            cu == 0x2C ||
-            cu == 0x5D ||
-            cu == 0x0A ||
-            cu == 0x0D) {
-          break;
-        }
-        idEnd++;
-      }
-      if (idEnd > idStart) {
-        // 向前确认该 ID/ 处于 [Pic# / [Mask# / [Audio# 的参数头中（防误抓 Ref/Card ID）
-        var open = hit - 1;
-        while (open >= 0) {
-          final cu = source.codeUnitAt(open);
-          if (cu == 0x5B || cu == 0x0A) break;
-          open--;
-        }
-        if (open >= 0 && source.codeUnitAt(open) == 0x5B) {
-          final isMedia =
-              source.startsWith('[Pic#', open) ||
-              source.startsWith('[Mask#', open) ||
-              source.startsWith('[Audio#', open);
-          if (isMedia) {
-            final id = source.substring(idStart, idEnd);
-            refCounts[id] = (refCounts[id] ?? 0) + 1;
-            ids.add(id);
-          }
-        }
-      }
-      pos = idEnd + 1;
+    for (final match in _mediaRefRe.allMatches(source)) {
+      final id = match[1]!;
+      refCounts[id] = (refCounts[id] ?? 0) + 1;
+      ids.add(id);
     }
   }
 
@@ -222,7 +191,7 @@ class _MediaCollector {
   Future<void> prefetch(AppStore store, Iterable<StudyCard> cards) async {
     final ids = <String>{};
     for (final c in cards) {
-      if (c.source.contains('ID/')) {
+      if (mayContainMediaRef(c.source)) {
         _collectMediaIds(c.source, ids);
       }
     }
@@ -402,7 +371,7 @@ void _writeNodesToHtmlSync(
       return;
     }
     if (kind == 'Pic' || kind == 'Mask') {
-      final id = n.param('ID/');
+      final id = n.param('id/');
       final fileName = media.cachedFileName(id);
       if (fileName == null) {
         buf.write('<span class="missing-media">[图片未找到]</span>');
@@ -448,7 +417,7 @@ void _writeNodesToHtmlSync(
       return;
     }
     if (kind == 'Audio') {
-      final id = n.param('ID/');
+      final id = n.param('id/');
       final fileName = media.cachedFileName(id);
       if (forAnki && fileName != null) {
         buf
@@ -749,8 +718,8 @@ void _writeNodesToHtmlSync(
       }
       return;
     }
-    if (kind == 'Ref' || kind == 'Card') {
-      final refId = n.param('ID/') ?? '';
+    if (kind == 'Ref') {
+      final refId = n.param('id/') ?? '';
       final label = n.text.trim().isEmpty ? '关联卡片' : n.text.trim();
       if (forAnki) {
         _writeEscHtml(buf, label);
@@ -801,6 +770,12 @@ void _writeNodesToHtmlSync(
         );
         buf.write('</p>');
         return;
+      } else if (n.params.contains('center')) {
+        openTag = '<p style="text-align:center">';
+        closeTag = '</p>';
+      } else if (n.params.contains('right')) {
+        openTag = '<p style="text-align:right">';
+        closeTag = '</p>';
       } else {
         openTag = '<p>';
         closeTag = '</p>';
@@ -825,12 +800,33 @@ void _writeNodesToHtmlSync(
       final hasU = n.params.contains('U');
       final hasS = n.params.contains('S') || n.params.contains('del');
       final hasMark = n.params.contains('mark');
+      final hasUp = n.params.contains('up');
+      final hasDown = n.params.contains('down');
+      final fg = n.param('fg/');
+      final bg = n.param('bg/');
       final rawLink = n.param('link/');
       final safeLink = rawLink == null ? null : _safeHref(rawLink);
+      final hasColorSpan = fg != null || bg != null;
 
       if (safeLink != null) {
         buf.write('<a href="');
         _writeEscHtml(buf, safeLink);
+        buf.write('">');
+      }
+      if (hasColorSpan) {
+        buf.write('<span style="');
+        if (fg != null) {
+          buf
+            ..write('color:')
+            ..write(fg)
+            ..write(';');
+        }
+        if (bg != null) {
+          buf
+            ..write('background-color:')
+            ..write(bg)
+            ..write(';padding:0 2px;border-radius:3px;');
+        }
         buf.write('">');
       }
       if (hasMark) buf.write('<mark>');
@@ -838,6 +834,8 @@ void _writeNodesToHtmlSync(
       if (hasU) buf.write('<u>');
       if (hasI) buf.write('<i>');
       if (hasB) buf.write('<b>');
+      if (hasUp) buf.write('<sup>');
+      if (hasDown) buf.write('<sub>');
       if (hasCode) buf.write('<code>');
 
       if (n.children.isNotEmpty) {
@@ -855,11 +853,14 @@ void _writeNodesToHtmlSync(
       }
 
       if (hasCode) buf.write('</code>');
+      if (hasDown) buf.write('</sub>');
+      if (hasUp) buf.write('</sup>');
       if (hasB) buf.write('</b>');
       if (hasI) buf.write('</i>');
       if (hasU) buf.write('</u>');
       if (hasS) buf.write('</s>');
       if (hasMark) buf.write('</mark>');
+      if (hasColorSpan) buf.write('</span>');
       if (safeLink != null) buf.write('</a>');
       return;
     }
@@ -1165,12 +1166,12 @@ Future<Uint8List> exportDeckAsMarkdownZip(AppStore store, String deckId) async {
       if (n.kind == 'answer') {
         buf.write('\n---\n');
       } else if (n.kind == 'Pic' || n.kind == 'Mask') {
-        final fileName = media.cachedFileName(n.param('ID/'));
+        final fileName = media.cachedFileName(n.param('id/'));
         buf.write(
           fileName == null ? '[图片]\n' : '![$fileName](assets/$fileName)\n',
         );
       } else if (n.kind == 'Audio') {
-        final fileName = media.cachedFileName(n.param('ID/'));
+        final fileName = media.cachedFileName(n.param('id/'));
         buf.write(fileName == null ? '[音频]\n' : '![[$fileName]]\n');
       } else if (n.kind == 'Code') {
         final lang = n.params.firstOrNull ?? '';

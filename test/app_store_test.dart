@@ -1620,7 +1620,7 @@ void main() {
         StudyCard(
           id: 'shared',
           deckId: 'd',
-          source: '共享\n[Pic#ID/$mShared#]\n---\n答案',
+          source: '共享\n![](media:$mShared)\n---\n答案',
           plan: 'active',
           enrolledAt: now,
         ),
@@ -1633,14 +1633,14 @@ void main() {
         StudyCard(
           id: 'exclusive',
           deckId: 'd',
-          source: '专属\n[Pic#ID/$mOrphan#]\n---\n答案',
+          source: '专属\n![](media:$mOrphan)\n---\n答案',
           plan: 'active',
           enrolledAt: now,
         ),
       );
       await store.setSetting(
         'draft:other',
-        jsonEncode({'source': '草稿\n[Pic#ID/$mDraft#]'}),
+        jsonEncode({'source': '草稿\n![](media:$mDraft)'}),
       );
       await store.db.customStatement(
         'INSERT INTO practice_activity VALUES (?,?,?,?,?)',
@@ -1826,7 +1826,7 @@ void main() {
         StudyCard(
           id: 'c1',
           deckId: 'd1',
-          source: '图示\n[Pic#ID/$mId#]\n---\n解析',
+          source: '图示\n![](media:$mId)\n---\n解析',
           plan: 'active',
           enrolledAt: now,
         ),
@@ -1893,7 +1893,7 @@ void main() {
             {
               'id': 'v1c',
               'deck_id': 'v1d',
-              'source': '旧版\n[Pic#ID/v1m#]\n---\n答',
+              'source': '旧版\n![](media:v1m)\n---\n答',
               'search_text': '旧版 [图片] 答',
               'chapter': '',
               'tags': '[]',
@@ -1905,7 +1905,7 @@ void main() {
                 StudyCard(
                   id: 'v1c',
                   deckId: 'v1d',
-                  source: '旧版\n[Pic#ID/v1m#]\n---\n答',
+                  source: '旧版\n![](media:v1m)\n---\n答',
                   plan: 'active',
                   enrolledAt: now,
                 ).toJson(),
@@ -1964,26 +1964,26 @@ void main() {
         StudyCard(
           id: 'c_keep',
           deckId: 'd',
-          source: '微积分公式 [Pic#ID/$mKeep#]\n---\n牛顿莱布尼茨',
+          source: '微积分公式 ![](media:$mKeep)\n---\n牛顿莱布尼茨',
         ),
       );
       await store.putCard(
         StudyCard(
           id: 'c_del',
           deckId: 'd',
-          source: '待删卡片 [Pic#ID/$mDel#]\n---\n临时答案',
+          source: '待删卡片 ![](media:$mDel)\n---\n临时答案',
         ),
       );
       await store.putCard(
         StudyCard(
           id: 'c_edit',
           deckId: 'd',
-          source: '编辑前量子力学 [Pic#ID/$mEdit#]\n---\n薛定谔方程',
+          source: '编辑前量子力学 ![](media:$mEdit)\n---\n薛定谔方程',
         ),
       );
       await store.setSetting(
         'draft:d',
-        jsonEncode({'source': '草稿 [Pic#ID/$mDraft#]'}),
+        jsonEncode({'source': '草稿 ![](media:$mDraft)'}),
       );
       await store.db.customStatement(
         'INSERT INTO practice_activity VALUES (?,?,?,?,?)',
@@ -2034,7 +2034,7 @@ void main() {
         StudyCard(
           id: 'orig_card',
           deckId: 'd',
-          source: '原卡\n[Pic#ID/$mId#]\n---\n原答',
+          source: '原卡\n![](media:$mId)\n---\n原答',
           plan: 'active',
           enrolledAt: now,
         ),

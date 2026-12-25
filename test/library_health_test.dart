@@ -63,7 +63,7 @@ void main() {
       await _put(store, 'normal', '地理知识\n---\n卡片答案');
       await _put(store, 'deleted', '将被删除的目标');
       await store.deleteCards(['deleted']);
-      await _put(store, 'syntax', '拼写练习\n[Type#]');
+      await _put(store, 'syntax', '拼写练习\n{{type::}}');
       const mask = ImageMaskData(
         mediaId: 'missing-mask',
         rects: [ImageMaskRect(group: '1', x: .1, y: .1, width: .3, height: .3)],
@@ -71,13 +71,13 @@ void main() {
       await _put(
         store,
         'media',
-        '[P##[Pic#ID/missing-image#]]\n'
-            '[Audio#ID/missing-audio#旁白]\n${mask.toMarkup()}',
+        ':::center\n![](media:missing-image)\n:::\n'
+            '![旁白](audio:missing-audio)\n${mask.toMarkup()}',
       );
       await _put(
         store,
         'reference',
-        '[Ref#ID/normal#有效引用] [Ref#ID/deleted#已删目标] [Card#ID/unknown#未知目标]',
+        '[有效引用](card:normal) [已删目标](card:deleted) [未知目标](card:unknown)',
       );
       await _put(store, 'empty', ' \n\t ');
       await store.addMedia('未引用图片.png', Uint8List(7), id: 'orphan');
@@ -85,8 +85,8 @@ void main() {
       await _put(
         store,
         'used',
-        r'\[Pic#ID/示例#\] 和 `[Ref#ID/示例#说明]`'
-            '\n[Pic#ID/used#]\n---\n[Type#地图]',
+        r'\![](media:示例) 和 `[说明](card:示例)`'
+            '\n![](media:used)\n---\n{{type::地图}}',
       );
 
       final started = DateTime.now();
@@ -117,23 +117,21 @@ void main() {
 
     // 2. 去除悬空标记保留显示文本、换行、有效标记和字面示例
     {
-      const examples =
-          r'\[Ref#ID/absent#转义示例\] `[Ref#ID/absent#代码示例]` [E##[a]]';
+      const examples = r'\[转义示例](card:absent) `[代码示例](card:absent)` $[a]$';
       const source =
           '$examples\r\n'
-          '[P##[Ref#ID/exists#有效引用]、[Card#ID/absent#保留[说明]]]'
-          '[Ref#ID/absent#]\r\n'
-          '> [Ref#ID/absent#引文]\r\n'
-          '| [Ref#ID/absent#表头] | 标题 |\r\n'
+          ':::center\n[有效引用](card:exists)、[保留\\[说明\\]](card:absent)[](card:absent)\n:::\r\n'
+          '> [引文](card:absent)\r\n'
+          '| [表头](card:absent) | 标题 |\r\n'
           '| --- | --- |\r\n'
-          '| [Card#ID/exists#正文] | [Ref#ID/absent#表格] |';
+          '| [正文](card:exists) | [表格](card:absent) |';
       const expected =
           '$examples\r\n'
-          r'[P##[Ref#ID/exists#有效引用]、保留\[说明\]]'
-          '\r\n> 引文\r\n'
+          ':::center\n[有效引用](card:exists)、保留\\[说明\\]\n:::\r\n'
+          '> 引文\r\n'
           '| 表头 | 标题 |\r\n'
           '| --- | --- |\r\n'
-          '| [Card#ID/exists#正文] | 表格 |';
+          '| [正文](card:exists) | 表格 |';
       expect(stripBrokenReferences(source, {'exists'}), expected);
       expect(stripBrokenReferences(expected, {'exists'}), expected);
     }
@@ -149,8 +147,8 @@ void main() {
         id: 'repair',
         deckId: 'health',
         source:
-            '[Ref#ID/valid#有效] [Ref#ID/restore#后来恢复] '
-            '[Card#ID/absent#保留文字]\n---\n[F#1#答案]',
+            '[有效](card:valid) [后来恢复](card:restore) '
+            '[保留文字](card:absent)\n---\n{{c1::答案}}',
         state: state.toJsonString(),
         dueAt: due,
         lastReview: reviewedAt,
@@ -178,7 +176,7 @@ void main() {
       final fixed = (await store.card(card.id))!;
       expect(
         fixed.source,
-        '[Ref#ID/valid#有效] [Ref#ID/restore#后来恢复] 保留文字\n---\n[F#1#答案]',
+        '[有效](card:valid) [后来恢复](card:restore) 保留文字\n---\n{{c1::答案}}',
       );
       expect(fixed.dueAt, due);
       expect(fixed.state, card.state);
@@ -193,8 +191,8 @@ void main() {
     // 4. 悬空引用显示的分隔线保留为文字，自动修复跳过会损坏的选择题
     {
       final store = await _openLibrary();
-      const separator = '[Ref#ID/gone#---]\n---\n真正的答案';
-      const choice = '判断题\n[Choice##\n* [Ref#ID/gone#]\n- 另一个选项\n]';
+      const separator = '[---](card:gone)\n---\n真正的答案';
+      const choice = '判断题\n:::choice\n* [](card:gone)\n- 另一个选项\n:::';
       await _put(store, 'separator', separator);
       await _put(store, 'choice', choice);
 
@@ -202,7 +200,7 @@ void main() {
       expect(report.brokenReferenceCards, hasLength(2));
       expect(await fixBrokenReferences(store, report), 1);
       final fixed = (await store.card('separator'))!.source;
-      expect(fixed, isNot(contains('[Ref#')));
+      expect(fixed, isNot(contains('(card:')));
       final parsed = CardSyntaxParser().parse(fixed);
       expect(parsed.issues, isEmpty);
       expect(parsed.nodes.where((node) => node.kind == 'answer'), hasLength(1));
@@ -225,7 +223,7 @@ void main() {
       const source =
           '| 左列 | 右列 |\n'
           '| --- | --- |\n'
-          r'| [Ref#ID/a\|b#有效] | [Ref#ID/missing#失效] |';
+          r'| [有效](card:a\|b) | [失效](card:missing) |';
       await _put(store, 'table', source);
 
       final report = await scanLibraryHealth(store);
@@ -233,7 +231,7 @@ void main() {
       expect(await fixBrokenReferences(store, report), 1);
       expect(
         (await store.card('table'))!.source,
-        source.replaceFirst('[Ref#ID/missing#失效]', '失效'),
+        source.replaceFirst('[失效](card:missing)', '失效'),
       );
       expect((await scanLibraryHealth(store)).isHealthy, isTrue);
     }
@@ -247,19 +245,19 @@ void main() {
       for (final id in [...retained, 'orphan']) {
         await store.addMedia('图片.png', onePixelPng, id: id);
       }
-      await _put(store, 'image', '[Pic#ID/used#]');
+      await _put(store, 'image', '![](media:used)');
       await store.saveCustomCardTemplate(
         name: '含图模板',
-        content: '[Pic#ID/template#]',
+        content: '![](media:template)',
       );
       await store.setSetting(
         'draft:health',
-        jsonEncode({'source': '[Pic#ID/draft#]'}),
+        jsonEncode({'source': '![](media:draft)'}),
       );
       await store.setSetting(
         'undo',
         jsonEncode({
-          'card': {'source': '[Pic#ID/undo#]'},
+          'card': {'source': '![](media:undo)'},
         }),
       );
       await store.setSetting(
@@ -267,7 +265,7 @@ void main() {
         jsonEncode({
           'cards': [
             {
-              'before': {'source': '[Pic#ID/update-undo#]'},
+              'before': {'source': '![](media:update-undo)'},
             },
           ],
         }),
@@ -286,24 +284,24 @@ void main() {
     // 2. 孤立媒体扫描与回收保留普通图片和遮挡实际使用的 ID
     {
       final store = await _openLibrary();
-      await store.addMedia('配图.png', onePixelPng, id: 'photo ');
+      await store.addMedia('配图.png', onePixelPng, id: 'photo');
       await store.addMedia('遮挡.png', onePixelPng, id: 'mask');
       await store.addMedia('未引用.png', Uint8List(9), id: ' mask ');
       const mask = ImageMaskData(
         mediaId: ' mask ',
         rects: [ImageMaskRect(group: '1', x: .1, y: .1, width: .3, height: .3)],
       );
-      const image = '[Pic#ID/photo #]';
+      const image = '![](media: photo )';
       await _put(store, 'picture', image);
       await _put(store, 'masked', mask.toMarkup());
-      expect(remapMediaIds(image, {'photo ': 'new'}), '[Pic#ID/new#]');
+      expect(remapMediaIds(image, {'photo': 'new'}), '![](media:new)');
 
       final report = await scanLibraryHealth(store);
       expect(report.missingMediaCards, isEmpty);
       expect(report.orphanMediaCount, 1);
       expect(report.orphanMediaBytes, 9);
       expect(await cleanOrphanMedia(store), 1);
-      expect(await store.media('photo '), onePixelPng);
+      expect(await store.media('photo'), onePixelPng);
       expect(await store.media('mask'), onePixelPng);
     }
 
@@ -311,13 +309,13 @@ void main() {
     {
       final store = await _openLibrary();
       await _put(store, 'blank', ' \t\n');
-      await _put(store, 'formatting', '[P##[T#B# ]]\n---\n');
+      await _put(store, 'formatting', ':::center\n \n:::\n---\n');
       await _put(store, 'edited', '');
       await _put(store, 'mnemonic', ' \n ', mnemonic: '  山高月小  ');
       await _put(store, 'new-mnemonic', '', mnemonic: ' \t ');
       await _put(store, 'text', '有效正文');
-      await _put(store, 'quiz', '[Type#地图]');
-      await _put(store, 'link', '[Card#ID/text#]');
+      await _put(store, 'quiz', '{{type::地图}}');
+      await _put(store, 'link', '[](card:text)');
       final report = await scanLibraryHealth(store);
       final ids = [for (final card in report.emptyCards) card.cardId];
       expect(ids, ['blank', 'formatting', 'edited', 'new-mnemonic']);
@@ -386,7 +384,7 @@ void main() {
         preferences.theme = reducedMotion ? 'dark' : 'light';
         preferences.reduceMotion = reducedMotion;
       });
-      await _put(store, 'broken', '[Ref#ID/absent#保留这段正文]');
+      await _put(store, 'broken', '[保留这段正文](card:absent)');
       await _put(store, 'blank', '\n---\n');
       await store.addMedia('未用图片.png', onePixelPng, id: 'orphan');
 
@@ -457,7 +455,7 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(healthy, findsOneWidget);
-      await _put(store, 'external-change', '[Ref#ID/absent#新增断链]');
+      await _put(store, 'external-change', '[新增断链](card:absent)');
       await tester.pumpAndSettle();
       expect(healthy, findsNothing);
       expect(find.text('检查语法、断链与空卡'), findsOneWidget);

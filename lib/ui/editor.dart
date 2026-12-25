@@ -978,7 +978,7 @@ class _EditorPageState extends State<_EditorPage> {
                             );
                             if (!mounted) return;
                             _source.selection = _clampSelection(selection);
-                            _insertExample('[Pic#ID/$id#]');
+                            _insertExample(formatImageMarkup(id));
                           } finally {
                             if (mounted) setState(() => _addingImage = false);
                           }
@@ -1010,7 +1010,7 @@ class _EditorPageState extends State<_EditorPage> {
                       decoration: const InputDecoration(
                         hoverColor: Colors.transparent,
                         focusColor: Colors.transparent,
-                        hintText: '[P#H1#知识点标题]\n你想记住的问题是什么？\n---\n在这里写下答案。',
+                        hintText: '# 知识点标题\n你想记住的问题是什么？\n---\n在这里写下答案。',
                       ),
                     ),
                   ),
@@ -1510,7 +1510,7 @@ class _EditorPageState extends State<_EditorPage> {
                                         _visualKey.currentState
                                             ?.toggleBoldFormat();
                                       } else {
-                                        _insert('[T#B#', ']');
+                                        _insert('**', '**');
                                       }
                                     },
                                     icon: const Icon(Icons.format_bold),
@@ -1545,7 +1545,7 @@ class _EditorPageState extends State<_EditorPage> {
                                         _visualKey.currentState
                                             ?.toggleHeadingOnActiveBlock();
                                       } else {
-                                        _insert('\n[P#H1#', ']\n', '标题');
+                                        _insert('\n# ', '\n', '标题');
                                       }
                                     },
                                     icon: const Icon(Icons.title),

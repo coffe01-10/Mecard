@@ -28,8 +28,6 @@ import 'speech.dart';
 import 'speech_controller.dart';
 
 final _answerSepRe = RegExp(r'^---[ \t]*\r?$', multiLine: true);
-final _bgHexParamRe = RegExp(r'^!!([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$');
-final _fgHexParamRe = RegExp(r'^!([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$');
 final _sharedContentParser = CardSyntaxParser();
 
 /// 有界跨组件卡片语法树 LRU 缓存，消除学习页预检题型与 ContentView 挂载时的双重重复解析。
@@ -902,17 +900,17 @@ class ContentViewState extends State<ContentView> with WidgetsBindingObserver {
               _utterance(node),
             )
           : await _audio.playClip(
-              mediaId: node.param('ID/')!,
+              mediaId: node.param('id/')!,
               label: node.text,
               store: widget.store,
-              pending: widget.pendingMedia[node.param('ID/')],
+              pending: widget.pendingMedia[node.param('id/')],
             );
       if (!played) return;
     }
   }
 
   Future<void> _reference(ContentNode node) async {
-    final id = node.param('ID/');
+    final id = node.param('id/');
     final scope = CardReferenceScope.of(context);
     final target = id == null || id.isEmpty
         ? Future.value(null)
@@ -1182,7 +1180,7 @@ class ContentViewState extends State<ContentView> with WidgetsBindingObserver {
       } else if (n.kind == 'Pic') {
         flush();
         // 自动聚合相邻（中间仅隔空白/换行）的连续普通图片，实现多图智能并排与相册翻页。
-        final picIds = <String>[n.param('ID/') ?? ''];
+        final picIds = <String>[n.param('id/') ?? ''];
         var cursor = idx;
         while (true) {
           var probe = cursor + 1;
@@ -1192,7 +1190,7 @@ class ContentViewState extends State<ContentView> with WidgetsBindingObserver {
             probe++;
           }
           if (probe < nodes.length && nodes[probe].kind == 'Pic') {
-            picIds.add(nodes[probe].param('ID/') ?? '');
+            picIds.add(nodes[probe].param('id/') ?? '');
             cursor = probe;
           } else {
             break;
@@ -2361,11 +2359,11 @@ class ContentViewState extends State<ContentView> with WidgetsBindingObserver {
 
   Widget _audioClip(ContentNode node) => CardAudioClip(
     controller: _audio,
-    id: node.param('ID/') ?? '',
+    id: node.param('id/') ?? '',
     label: node.text,
     store: widget.store,
     interactive: widget.interactive,
-    pending: widget.pendingMedia[node.param('ID/')],
+    pending: widget.pendingMedia[node.param('id/')],
     onInteraction: () => _playbackGeneration++,
   );
 
@@ -2482,7 +2480,7 @@ class ContentViewState extends State<ContentView> with WidgetsBindingObserver {
         child: _formula(n.text, inline: true, color: inheritedColor),
       );
     }
-    if (n.kind == 'Ref' || n.kind == 'Card') {
+    if (n.kind == 'Ref') {
       if (_revealsLocked) return TextSpan(text: n.text);
       return WidgetSpan(
         alignment: PlaceholderAlignment.middle,
@@ -2603,10 +2601,10 @@ class ContentViewState extends State<ContentView> with WidgetsBindingObserver {
     if (n.kind != 'T') return TextSpan(text: n.text);
     Color? color, background;
     for (final p in n.params) {
-      if (_bgHexParamRe.hasMatch(p)) {
-        background = _parseHexColor(p.substring(2));
-      } else if (_fgHexParamRe.hasMatch(p)) {
-        color = _parseHexColor(p.substring(1));
+      if (p.startsWith('bg/#')) {
+        background = _parseHexColor(p.substring(4));
+      } else if (p.startsWith('fg/#')) {
+        color = _parseHexColor(p.substring(4));
       }
     }
     // 深色模式下对极暗自定义字色提亮，对带自定义背景色但缺字色的文字自动匹配对比度。
@@ -3630,13 +3628,13 @@ class InlinePreview extends StatelessWidget {
     final c = Theme.of(context).colorScheme;
     if (token.tag == 'Pic') {
       final id = token.params
-          .firstWhere((p) => p.startsWith('ID/'), orElse: () => 'ID/')
+          .firstWhere((p) => p.startsWith('id/'), orElse: () => 'id/')
           .substring(3);
       return _InlineImage(key: ValueKey(id), id: id, store: store);
     }
     if (token.tag == 'Mask') {
       final id = token.params
-          .firstWhere((p) => p.startsWith('ID/'), orElse: () => 'ID/')
+          .firstWhere((p) => p.startsWith('id/'), orElse: () => 'id/')
           .substring(3);
       return ImageMaskInlinePreview(
         key: ValueKey('mask-inline-$id'),

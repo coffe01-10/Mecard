@@ -108,25 +108,25 @@ class ImageMaskData {
   /// 按出现顺序去重后的全部组号。
   List<String> get groups => {for (final r in rects) r.group}.toList();
 
-  /// 序列化为卡片纯文本语法；清空全部遮罩时自动还原为 `[Pic#ID/<mediaId>#]`。
+  /// 序列化为卡片纯文本语法；清空全部遮罩时自动还原为 `![](media:<mediaId>)`。
   String toMarkup() => rects.isEmpty
-      ? '[Pic#ID/$mediaId#]'
-      : '[Mask#ID/$mediaId#${encodeImageMaskRects(rects)}]';
+      ? '![](media:$mediaId)'
+      : '![](mask:$mediaId#${encodeImageMaskRects(rects)})';
 
-  /// 解析 `[Mask#ID/<mediaId>#<body>]` 中的参数与正文。
+  /// 解析图片遮挡参数（`id/<mediaId>`）与坐标正文。
   static ({ImageMaskData? data, String? error}) parse({
     required List<String> params,
     required String body,
   }) {
     String? mediaId;
     for (final p in params) {
-      if (p.startsWith('ID/') && p.length > 3) {
+      if (p.startsWith('id/') && p.length > 3) {
         mediaId = p.substring(3).trim();
         break;
       }
     }
     if (mediaId == null || mediaId.isEmpty) {
-      return (data: null, error: '图片遮挡缺少有效的图片编号（ID/...），已保留原文');
+      return (data: null, error: '图片遮挡缺少有效的媒体编号，已保留原文');
     }
     final parsed = parseImageMaskRects(body);
     if (parsed.error != null) {

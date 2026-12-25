@@ -4,9 +4,11 @@ import '../domain/entities.dart';
 import 'card_syntax.dart';
 import 'image_mask.dart';
 
-final _fenceOrSpecialBreak = RegExp(r'\x60{3}|~{3}|\r|\u2028|\u2029');
+final _fenceOrSpecialBreak = RegExp(r'\x60{3}|~{3}|:::|\r|\u2028|\u2029');
 final _topAnswerLineRe = RegExp(r'^[ \t]*---[ \t]*$', multiLine: true);
-final _maskTokenRe = RegExp(r'\[Mask#([^\n#]*)#((?:\\.|[^\]])*)\]');
+final _maskTokenRe = RegExp(
+  r'!\[((?:\\.|[^\]\n])*)\]\(mask:([^)#\s\n]+)#([^)\n]+)\)',
+);
 // 检测典型灾难性回溯正则结构（嵌套量词，如 `(a+)+`、`(.*)*`、`(\w+){2,}` 等）
 final _nestedQuantifierRe = RegExp(
   r'\([^()]*([+*]|\{\d+,\d*\})[^()]*\)\s*([+*]|\{\d+,\d*\})',
@@ -19,7 +21,7 @@ typedef _ClozeSpan = ({
   String plainReplacement,
 });
 
-/// 平衡括号且跳过围栏代码块与转义字符，精确扫描源码中的所有 `[F#...#...]` 与 `{{cN::...}}` 挖空区间。
+/// 平衡括号且跳过围栏代码块与转义字符，精确扫描源码中的所有 `{{cN::...}}` 与 `{{...}}` 挖空区间（跳过拼写题 `{{type::...}}`）。
 List<_ClozeSpan> _scanClozeSpans(String source) {
   final spans = <_ClozeSpan>[];
   var pos = 0;
@@ -63,73 +65,95 @@ List<_ClozeSpan> _scanClozeSpans(String source) {
       continue;
     }
 
-    // 1. 匹配 Mecard 语法 `[F#参数#正文]`（支持嵌套 `[...]` 与转义）
-    if (source.startsWith('[F#', pos)) {
-      final secondHash = source.indexOf('#', pos + 3);
-      final nl = source.indexOf('\n', pos + 3);
-      if (secondHash >= 0 && (nl < 0 || secondHash < nl)) {
-        var depth = 0;
-        var scan = secondHash + 1;
-        var close = -1;
-        while (scan < source.length) {
-          final ch = source[scan];
-          if (ch == '\\' && scan + 1 < source.length) {
-            scan += 2;
-            continue;
-          }
-          if (ch == '[') {
-            depth++;
-          } else if (ch == ']') {
-            if (depth == 0) {
-              close = scan;
-              break;
-            }
-            depth--;
-          }
-          scan++;
-        }
-        if (close >= 0) {
-          final param = source
-              .substring(pos + 3, secondHash)
-              .split(',')
-              .first
-              .trim();
-          final group = param.isEmpty ? '1' : param;
-          final body = source.substring(secondHash + 1, close);
-          spans.add((
-            start: pos,
-            end: close + 1,
-            group: group,
-            plainReplacement: body,
-          ));
-          pos = close + 1;
+    // 匹配双花括号挖空：`{{cN::正文[::提示]}}` 或 `{{正文[::提示]}}`（排除 `{{type...::...}}`）
+    if (source.startsWith('{{', pos) &&
+        !(pos + 2 < source.length && source[pos + 2] == '{')) {
+      var scan = pos + 2;
+      var depth = 0;
+      var close = -1;
+      while (scan < source.length) {
+        final ch = source[scan];
+        if (ch == '\\' && scan + 1 < source.length) {
+          scan += 2;
           continue;
         }
+        if (ch == '\n' &&
+            scan + 1 < source.length &&
+            source[scan + 1] == '\n') {
+          break;
+        }
+        if (ch == '{') {
+          depth++;
+        } else if (ch == '}') {
+          if (depth == 0 &&
+              scan + 1 < source.length &&
+              source[scan + 1] == '}') {
+            close = scan;
+            break;
+          }
+          if (depth > 0) depth--;
+        }
+        scan++;
       }
-    }
-
-    // 2. 匹配 Anki 语法 `{{cN::正文[::提示]}}`
-    if (source.startsWith('{{', pos)) {
-      final head = RegExp(
-        r'^\{\{c(\d+)::',
-        caseSensitive: false,
-      ).matchAsPrefix(source, pos);
-      if (head != null) {
-        final close = source.indexOf('}}', head.end);
-        if (close > head.end) {
-          final group = head[1]!.trim();
-          final body = source.substring(head.end, close);
-          final hintSplit = body.indexOf('::');
-          final plain = hintSplit >= 0 ? body.substring(0, hintSplit) : body;
+      if (close > pos + 2) {
+        final inner = source.substring(pos + 2, close);
+        // 顶层按 `::` 切分
+        final parts = <String>[];
+        var segStart = 0;
+        var bDepth = 0;
+        for (var k = 0; k < inner.length; k++) {
+          final ch = inner[k];
+          if (ch == '\\' && k + 1 < inner.length) {
+            k++;
+            continue;
+          }
+          if (ch == '{') {
+            bDepth++;
+          } else if (ch == '}' && bDepth > 0) {
+            bDepth--;
+          } else if (bDepth == 0 &&
+              ch == ':' &&
+              k + 1 < inner.length &&
+              inner[k + 1] == ':') {
+            parts.add(inner.substring(segStart, k));
+            segStart = k + 2;
+            k++;
+          }
+        }
+        parts.add(inner.substring(segStart));
+        final first = parts[0].trim();
+        // 跳过拼写题 `{{type[,case]::...}}`
+        if (parts.length >= 2 &&
+            RegExp(
+              r'^type(?:[,\s]+[A-Za-z0-9_,-]+)?$',
+              caseSensitive: false,
+            ).hasMatch(first)) {
+          pos = close + 2;
+          continue;
+        }
+        final groupMatch = parts.length >= 2
+            ? RegExp(r'^c(\d+)$', caseSensitive: false).firstMatch(first)
+            : null;
+        final String group;
+        final String plain;
+        if (groupMatch != null) {
+          final n = int.tryParse(groupMatch[1]!) ?? 1;
+          group = n > 0 ? '$n' : '1';
+          plain = parts[1];
+        } else {
+          group = '1';
+          plain = parts[0];
+        }
+        if (plain.trim().isNotEmpty) {
           spans.add((
             start: pos,
             end: close + 2,
             group: group,
             plainReplacement: plain,
           ));
-          pos = close + 2;
-          continue;
         }
+        pos = close + 2;
+        continue;
       }
     }
 
@@ -138,7 +162,7 @@ List<_ClozeSpan> _scanClozeSpans(String source) {
   return spans;
 }
 
-/// 查找卡片源码中第一个顶层独立答案分隔行 `---`（跳过围栏代码块内部）。
+/// 查找卡片源码中第一个顶层独立答案分隔行 `---`（跳过围栏代码块与容器块内部）。
 ({int start, int end})? findAnswerLine(String source) {
   if (!source.contains(_fenceOrSpecialBreak)) {
     final match = _topAnswerLineRe.firstMatch(source);
@@ -148,20 +172,38 @@ List<_ClozeSpan> _scanClozeSpans(String source) {
   var inFence = false;
   var fenceChar = '';
   var fenceLen = 0;
+  var inContainer = false;
   var offset = 0;
   for (final line in lines) {
     final trimmed = line.trim();
-    final fence = RegExp(r'^(`{3,}|~{3,})').firstMatch(trimmed);
-    if (fence != null) {
-      final token = fence[1]!;
-      if (!inFence) {
-        inFence = true;
-        fenceChar = token[0];
-        fenceLen = token.length;
-      } else if (token[0] == fenceChar && token.length >= fenceLen) {
-        inFence = false;
+    if (!inContainer) {
+      final fence = RegExp(r'^(`{3,}|~{3,})').firstMatch(trimmed);
+      if (fence != null) {
+        final token = fence[1]!;
+        if (!inFence) {
+          inFence = true;
+          fenceChar = token[0];
+          fenceLen = token.length;
+        } else if (token[0] == fenceChar && token.length >= fenceLen) {
+          inFence = false;
+        }
+        offset += line.length + 1;
+        continue;
       }
-    } else if (!inFence && _topAnswerLineRe.hasMatch(line)) {
+    }
+    if (!inFence) {
+      if (!inContainer && RegExp(r'^:::[ \t]*[A-Za-z]+').hasMatch(trimmed)) {
+        inContainer = true;
+        offset += line.length + 1;
+        continue;
+      }
+      if (inContainer && trimmed == ':::') {
+        inContainer = false;
+        offset += line.length + 1;
+        continue;
+      }
+    }
+    if (!inFence && !inContainer && _topAnswerLineRe.hasMatch(line)) {
       return (start: offset, end: offset + line.length);
     }
     offset += line.length + 1;
@@ -179,7 +221,7 @@ String? reverseCardSource(String source) {
   return '$back\n---\n$front';
 }
 
-/// 将包含多组编号挖空（`[F#1#...]` / `{{c1::...}}`）的卡片拆分为独立排期的多张子卡。
+/// 将包含多组编号挖空（`{{c1::...}}`）的卡片拆分为独立排期的多张子卡。
 /// 每张子卡仅保留当前组号挖空，其余组号还原为明文；组数不足 2 组时返回空列表。
 List<({String group, String source})> splitClozeSubcards(String source) {
   final spans = _scanClozeSpans(source);
@@ -216,13 +258,15 @@ List<({String group, String source})> splitClozeSubcards(String source) {
   ];
 }
 
-/// 将包含多个分组的图片遮挡卡片 `[Mask#ID/...#1:...;2:...]` 拆分为独立排期的多张子卡。
+/// 将包含多个分组的图片遮挡卡片 `![](mask:<id>#1:...;2:...)` 拆分为独立排期的多张子卡。
 /// 分组数不足 2 组时返回空列表。
 List<({String group, String source})> splitMaskSubcards(String source) {
   final match = _maskTokenRe.firstMatch(source);
   if (match == null) return const [];
-  final params = match[1]!.isEmpty ? const <String>[] : match[1]!.split(',');
-  final parsed = ImageMaskData.parse(params: params, body: match[2]!);
+  final parsed = ImageMaskData.parse(
+    params: ['id/${match[2]!}'],
+    body: match[3]!,
+  );
   final data = parsed.data;
   if (data == null) return const [];
   final groups = <String>[];
@@ -367,7 +411,7 @@ String transformCardForPracticeMode(
         .map((s) => s.trim())
         .firstWhere((s) => s.isNotEmpty, orElse: () => answerPlain);
     if (target.length > 80) return source;
-    return '$front\n[Type#${escapeCardSyntax(target)}]\n---\n$back';
+    return '$front\n${formatTypeMarkup([target])}\n---\n$back';
   }
 
   if (mode == 'autoChoice') {
@@ -393,13 +437,13 @@ String transformCardForPracticeMode(
     final picked = candidates.take(3).toList();
     final buf = StringBuffer()
       ..writeln(front)
-      ..writeln('[Choice##')
+      ..writeln(':::choice')
       ..writeln('* ${escapeCardSyntax(targetLine)}');
     for (final wrong in picked) {
       buf.writeln('- ${escapeCardSyntax(wrong)}');
     }
     buf
-      ..writeln(']')
+      ..writeln(':::')
       ..writeln('---')
       ..write(back);
     return buf.toString();

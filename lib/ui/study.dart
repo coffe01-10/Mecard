@@ -604,7 +604,7 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
     try {
       final next = await widget.store.card(nextCardId);
       if (!mounted || runId != _prefetchRunId || next == null) return;
-      if (next.source.contains('ID/')) {
+      if (mayContainMediaRef(next.source)) {
         for (final mediaId in mediaIdsIn(next.source).take(3)) {
           if (!mounted || runId != _prefetchRunId) return;
           await widget.store.media(mediaId);

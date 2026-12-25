@@ -86,7 +86,7 @@ final List<CardTemplate> builtinCardTemplates = List.unmodifiable([
 adapt · /əˈdæpt/ · 动词
 
 ## 语境例句
-It took her a week to [F#1#adapt] to the new schedule.
+It took her a week to {{c1::adapt}} to the new schedule.
 ---
 ## 核心释义
 适应，调整以适合新的情况。
@@ -106,7 +106,7 @@ It took her a week to [F#1#adapt] to the new schedule.
 两地往返路程相同，去程时速 60 千米，返程时速 40 千米，平均时速是多少？
 
 ## 关键考点
-平均速度等于[F#1#总路程除以总用时]。
+平均速度等于{{c1::总路程除以总用时}}。
 ---
 ## 错因复盘
 直接取两个速度的算术平均，忽略了用时不同。
@@ -127,7 +127,7 @@ It took her a week to [F#1#adapt] to the new schedule.
     content: '''## 概念对比
 | 维度 | 概念 A：充分条件 | 概念 B：必要条件 |
 | --- | --- | --- |
-| 推出方向 | [F#1#由条件推出结论] | 由结论推出条件 |
+| 推出方向 | {{c1::由条件推出结论}} | 由结论推出条件 |
 | 记忆提示 | 有它就够 | 缺它不行 |
 ---
 ## 核心区别
@@ -144,7 +144,7 @@ It took her a week to [F#1#adapt] to the new schedule.
     description: '挖空公式的一部分，再回忆推导过程和适用条件。',
     category: '理科',
     content: r'''## 核心公式
-[E##a_n = [F#1#a_1 + (n-1)d]]
+$$a_n = {{c1::a_1 + (n-1)d}}$$
 
 ## 符号说明
 首项为 a₁，公差为 d，项数为 n。
@@ -169,7 +169,7 @@ It took her a week to [F#1#adapt] to the new schedule.
 用图片工具添加示意图，遮住海洋上方箭头的标注。
 
 ## 关键步骤
-海水受热后发生[F#1#蒸发]，水汽随气流移动。
+海水受热后发生{{c1::蒸发}}，水汽随气流移动。
 ---
 ## 细节解析
 水汽遇冷后凝结，形成云滴。

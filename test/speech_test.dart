@@ -36,7 +36,7 @@ void main() {
     final parser = CardSyntaxParser();
     expect(cardMediaNodes(parser.parse('普通题面\n---\n普通答案')), isEmpty);
     final parsed = parser.parse(
-      '题目 [F#1#隐藏]\n[P##[Speak#lang/en-US#front]]\n[Choice#fixed#\n* [Audio#ID/a#first.wav]\n- [Speak#lang/en-US#second]\n]\n---\n[Speak#lang/en-US#answer]',
+      '题目 {{c1::隐藏}}\n![front](tts:en-US)\n:::choice fixed\n* ![first.wav](audio:a)\n- ![second](tts:en-US)\n:::\n---\n![answer](tts:en-US)',
     );
     final choice = parsed.questionChoices.single;
     final question = cardMediaNodes(

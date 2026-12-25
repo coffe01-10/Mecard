@@ -33,11 +33,11 @@ void main() {
     final now = DateTime.now();
     await store.putDeck(DeckData(id: 'math', name: '高等数学', newLimit: 20));
     for (var i = 1; i <= count; i++) {
-      final prefix = withCloze ? '第$i卡题目：[F#1#核心公式]\n\n' : '';
+      final prefix = withCloze ? '第$i卡题目：{{c1::核心公式}}\n\n' : '';
       final body = longText
           ? '$prefix${List.generate(30, (n) => '第$i卡长题面段落 $n：推导过程与验算步骤').join('\n\n')}'
           : withCloze
-          ? '第$i卡题目：[F#1#核心公式]\n---\n第$i卡答案'
+          ? '第$i卡题目：{{c1::核心公式}}\n---\n第$i卡答案'
           : '第$i卡题目：求解方程 x + $i = 10\n---\n第$i卡答案：x = ${10 - i}';
       await store.putCard(
         StudyCard(

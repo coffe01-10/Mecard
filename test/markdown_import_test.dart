@@ -107,7 +107,7 @@ tags:
         expect(first.noteSource.file, 'linalg.md');
         expect(first.noteSource.heading, '第一章 矩阵 / 1.1 特征值 / 定义');
         expect(first.tags, ['数学', '线代', '重点/必考']);
-        expect(first.source, contains('[E#inline#A x = \\lambda x]'));
+        expect(first.source, contains(r'$A x = \lambda x$'));
         expect(first.source, contains('#ff00aa'));
         expect(first.source, contains('https://example.com/doc#anchor'));
         expect(CardSyntaxParser().parse(first.source).issues, isEmpty);
@@ -164,15 +164,15 @@ final list = [1, 2, 3];
         expect(result.entries[1].source, '单行三冒号\n---\n答案二');
 
         final qMark = result.entries[2].source;
-        expect(qMark, contains('[T#B#加粗]'));
-        expect(qMark, contains('[T#I#斜体]'));
+        expect(qMark, contains('**加粗**'));
+        expect(qMark, contains('*斜体*'));
         expect(qMark, contains(r'售价 $50 和 $100'));
-        expect(qMark, contains('[E#inline#a^2+b^2=c^2]'));
+        expect(qMark, contains(r'$a^2+b^2=c^2$'));
         expect(qMark, contains('- 列表项一'));
 
         final hrCard = result.entries[3].source;
-        expect(hrCard, contains('[E##\\int_0^1 x^2\\,dx = \\frac{1}{3}]'));
-        expect(hrCard, contains('final list = \\[1, 2, 3\\];'));
+        expect(hrCard, contains('\$\$\\int_0^1 x^2\\,dx = \\frac{1}{3}\$\$'));
+        expect(hrCard, contains('final list = [1, 2, 3];'));
         // 只有一条真正的答案线
         expect(
           CardSyntaxParser()
@@ -186,9 +186,9 @@ final list = [1, 2, 3];
         expect(result.entries[4].source, '显式分隔卡题面\n---\n显式分隔卡答案');
 
         final cloze = result.entries[5].source;
-        expect(cloze, contains('[F#1#主动回忆]'));
-        expect(cloze, contains('[F#2#间隔重复]'));
-        expect(cloze, contains('[F#3,hint/算法#FSRS-6]'));
+        expect(cloze, contains('{{c1::主动回忆}}'));
+        expect(cloze, contains('{{c2::间隔重复}}'));
+        expect(cloze, contains('{{c3::FSRS-6::算法}}'));
 
         for (final entry in result.entries) {
           expect(
@@ -232,11 +232,11 @@ final list = [1, 2, 3];
           expect(nativeResult.media.single.id, expectedKey);
           expect(
             nativeResult.entries[0].source,
-            '图片一\n---\n[Pic#ID/$expectedKey#]',
+            '图片一\n---\n![](media:$expectedKey)',
           );
           expect(
             nativeResult.entries[1].source,
-            '图片二\n---\n[Pic#ID/$expectedKey#]',
+            '图片二\n---\n![](media:$expectedKey)',
           );
           expect(
             nativeResult.entries[2].source,

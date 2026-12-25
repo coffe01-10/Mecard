@@ -685,9 +685,10 @@ class _ReadingLayoutPreview extends StatelessWidget {
 
   final AppStore store;
   static const _sample = r'''顶点和开口决定抛物线的形状。
-[P##抛物线的开口方向由 [F#1#二次项系数] 决定。]
-[E##y = ax^2 + bx + c]
-[P#L#系数为正时，开口向上。]''';
+
+抛物线的开口方向由 {{c1::二次项系数}} 决定。
+$$y = ax^2 + bx + c$$
+- 系数为正时，开口向上。''';
 
   @override
   Widget build(BuildContext context) {

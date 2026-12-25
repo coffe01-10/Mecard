@@ -75,7 +75,7 @@ void main() {
 
   test('解析器递归深度上限、超长拼写题防 OOM、选择题越界防护与挖空拆卡嵌套', () {
     // 1. 200 层深嵌套不栈溢出
-    final deep = '${'[T#B#' * 200}核心${']' * 200}';
+    final deep = '${'[' * 200}核心${']{red}' * 200}';
     final parsed = CardSyntaxParser().parse(deep);
     expect(parsed.plainText, contains('核心'));
 
@@ -99,13 +99,13 @@ void main() {
     expect(choice.evaluate({99}), ChoiceOutcome.incorrect);
 
     // 4. 挖空拆分正确处理嵌套语法并跳过围栏代码块
-    const clozeSource = '结论：[F#1#[T#B#氢]] 与 [F#2#氧]\n```\n[F#3#代码内不拆]\n```';
+    const clozeSource = '结论：{{c1::**氢**}} 与 {{c2::氧}}\n```\n{{c3::代码内不拆}}\n```';
     final parts = splitClozeSubcards(clozeSource);
     expect(parts.map((e) => e.group).toList(), ['1', '2']);
-    expect(parts[0].source, contains('[F#1#[T#B#氢]]'));
+    expect(parts[0].source, contains('{{c1::**氢**}}'));
     expect(parts[0].source, contains('与 氧'));
-    expect(parts[0].source, contains('[F#3#代码内不拆]'));
-    expect(parts[1].source, contains('[T#B#氢] 与 [F#2#氧]'));
+    expect(parts[0].source, contains('{{c3::代码内不拆}}'));
+    expect(parts[1].source, contains('**氢** 与 {{c2::氧}}'));
 
     // 5. ReDoS 嵌套量词正则被拦截
     expect(
@@ -191,7 +191,7 @@ void main() {
     expect(md.entries, hasLength(1));
     expect(md.entries.single.source, contains('\uE000999\uE001'));
     expect(md.entries.single.source, contains('\uE0000\uE001'));
-    expect(md.entries.single.source, contains('[T#B#回答]'));
+    expect(md.entries.single.source, contains('**回答**'));
 
     final html = AnkiHtml((_) => null);
     final safe = html.convert(
@@ -199,7 +199,7 @@ void main() {
     );
     expect(safe, contains('正常文本'));
     expect(safe, contains('A'));
-    expect(safe, isNot(contains('[Pic#ID/stolen#]')));
+    expect(safe, isNot(contains('media:stolen')));
   });
 
   test('核心数据层：共享牌组索引列序、反向链接索引、删父去悬空、移共享卡不抢主归属与成熟度统计', () async {
@@ -230,7 +230,7 @@ void main() {
       StudyCard(
         id: 'card_b',
         deckId: 'child',
-        source: '引用了 [Ref#ID/card_a#卡片A]\n---\n解析',
+        source: '引用了 [卡片A](card:card_a)\n---\n解析',
         plan: 'active',
         enrolledAt: now,
       ),
@@ -309,9 +309,9 @@ void main() {
         deckId: 'd_sec',
         chapter: 'README',
         source:
-            '[P#OL/<img src=x onerror=alert(1)>#条目]\n'
-            '[T#link/javascript:alert(1)#恶意链接] '
-            '[T#link/https://example.com#正常链接]',
+            '1. <img src=x onerror=alert(1)>条目\n'
+            '[恶意链接](javascript:alert(1)) '
+            '[正常链接](https://example.com)',
       ),
     );
     await store.putCard(
@@ -321,11 +321,11 @@ void main() {
       StudyCard(id: 'c_dup2', deckId: 'd_sec', chapter: '第一章/概论', source: '卡2'),
     );
 
-    // 1. HTML 转义 OL 编号并剥离 javascript: 协议
+    // 1. HTML 转义标签并拦截 javascript: 协议（不生成可执行超链接）
     final html = utf8.decode(await exportDeckAsPrintableHtml(store, 'd_sec'));
     expect(html, isNot(contains('<img src=x onerror=alert(1)>')));
     expect(html, contains('&lt;img src=x onerror=alert(1)&gt;'));
-    expect(html, isNot(contains('javascript:alert(1)')));
+    expect(html, isNot(contains('href="javascript:')));
     expect(html, contains('恶意链接'));
     expect(html, contains('href="https://example.com"'));
 

@@ -68,7 +68,6 @@ class CardBlock {
     this.speakRate = 1.0,
     this.referenceId = '',
     this.referenceLabel = '',
-    this.referenceEmbed = false,
   });
 
   static int _idCounter = 0;
@@ -118,7 +117,6 @@ class CardBlock {
   final double speakRate;
   final String referenceId;
   final String referenceLabel;
-  final bool referenceEmbed;
 
   /// 是否为文本流类块（支持原位富文本编辑与块样式切换）。
   bool get isTextual =>
@@ -146,7 +144,7 @@ class CardBlock {
     CardBlockKind.mask => '图片遮挡',
     CardBlockKind.audio => '音频',
     CardBlockKind.speak => '语音朗读',
-    CardBlockKind.reference => referenceEmbed ? '嵌入卡片' : '引用卡片',
+    CardBlockKind.reference => '引用卡片',
   };
 
   factory CardBlock.paragraph(String text, {String? id, String? rawSource}) =>
@@ -331,7 +329,6 @@ class CardBlock {
   factory CardBlock.reference({
     required String cardId,
     String label = '',
-    bool embed = false,
     String? id,
     String? rawSource,
   }) => CardBlock._(
@@ -339,7 +336,6 @@ class CardBlock {
     kind: CardBlockKind.reference,
     referenceId: cardId,
     referenceLabel: label,
-    referenceEmbed: embed,
     rawSource: rawSource,
   );
 
@@ -408,7 +404,7 @@ class CardBlock {
       case CardBlockKind.heading:
         final cleaned = text.replaceAll('\n', ' ').trim();
         if (cleaned.isEmpty) return '';
-        return '[P#H$level#$cleaned]';
+        return '${'#' * level.clamp(1, 4)} $cleaned';
       case CardBlockKind.quote:
         final lines = text.split('\n');
         if (lines.every((l) => l.trim().isEmpty)) return '';
@@ -427,49 +423,37 @@ class CardBlock {
         return [for (var i = 0; i < valid.length; i++) '${i + 1}. ${valid[i]}']
             .join('\n');
       case CardBlockKind.choice:
-        final params = [
-          if (choiceFixed) 'fixed',
+        final flags = [
           if (choiceMulti) 'multi',
-        ].join(',');
-        final buf = StringBuffer('[Choice#$params#\n');
+          if (choiceFixed) 'fixed',
+        ].join(' ');
+        final buf = StringBuffer(
+          flags.isEmpty ? ':::choice\n' : ':::choice $flags\n',
+        );
         for (final option in choiceOptions) {
           buf.writeln(
             '${option.correct ? '*' : '-'} ${option.text.replaceAll('\n', ' ').trim()}',
           );
         }
-        buf.write(']');
+        buf.write(':::');
         return buf.toString();
       case CardBlockKind.match:
-        final params = matchFixed ? 'fixed' : '';
-        final buf = StringBuffer('[Match#$params#\n');
+        final buf = StringBuffer(
+          matchFixed ? ':::match fixed\n' : ':::match\n',
+        );
         for (final pair in matchPairs) {
           buf.writeln(
             '${pair.left.replaceAll('\n', ' ').trim()} => ${pair.right.replaceAll('\n', ' ').trim()}',
           );
         }
-        buf.write(']');
+        buf.write(':::');
         return buf.toString();
       case CardBlockKind.type:
-        final cleanedAnswers = [
-          for (final a in typeAnswers)
-            if (a.trim().isNotEmpty)
-              escapeCardSyntax(a.trim()).replaceAll('|', r'\|'),
-        ];
-        if (cleanedAnswers.isEmpty) return '';
-        final body = cleanedAnswers.join('|');
-        final safeHint = typeHint
-            .trim()
-            .replaceAll(',', '，')
-            .replaceAll('#', '＃')
-            .replaceAll('\n', ' ');
-        final params = <String>[
-          if (safeHint.isNotEmpty) 'hint/$safeHint',
-          if (typeCaseSensitive) 'case',
-        ];
-        if (params.isEmpty && !body.contains('#')) {
-          return '[Type#$body]';
-        }
-        return '[Type#${params.join(',')}#$body]';
+        return formatTypeMarkup(
+          typeAnswers,
+          hint: typeHint,
+          caseSensitive: typeCaseSensitive,
+        );
       case CardBlockKind.table:
         final cols = tableHeaders.length;
         if (cols == 0) return '';
@@ -498,7 +482,7 @@ class CardBlock {
       case CardBlockKind.formula:
         final tex = formulaTex.trim();
         if (tex.isEmpty) return '';
-        return '[E##$tex]';
+        return tex.contains('\n') ? '\$\$\n$tex\n\$\$' : '\$\$$tex\$\$';
       case CardBlockKind.code:
         final lang = codeLanguage.trim().replaceAll(_whitespaceRe, '');
         var fenceLen = 3;
@@ -508,20 +492,19 @@ class CardBlock {
         final fence = '`' * fenceLen;
         return '$fence$lang\n$codeBody\n$fence';
       case CardBlockKind.image:
-        return '[Pic#ID/$mediaId#]';
+        return formatImageMarkup(mediaId);
       case CardBlockKind.mask:
-        return maskData?.toMarkup() ?? '[Pic#ID/$mediaId#]';
+        return maskData?.toMarkup() ?? formatImageMarkup(mediaId);
       case CardBlockKind.audio:
-        return '[Audio#ID/$mediaId#${escapeCardSyntax(audioLabel)}]';
+        return formatAudioMarkup(mediaId, label: audioLabel);
       case CardBlockKind.speak:
-        final params = <String>[
-          'lang/${speakLang.trim().isEmpty ? 'auto' : speakLang.trim()}',
-          if ((speakRate - 1.0).abs() >= 0.05)
-            'rate/${speakRate.toStringAsFixed(1)}',
-        ];
-        return '[Speak#${params.join(',')}#${escapeCardSyntax(text.trim())}]';
+        return formatSpeakMarkup(
+          text,
+          lang: speakLang,
+          speed: (speakRate - 1.0).abs() >= 0.05 ? speakRate : null,
+        );
       case CardBlockKind.reference:
-        return '[${referenceEmbed ? 'Card' : 'Ref'}#ID/$referenceId#${referenceEmbed ? '' : escapeCardSyntax(referenceLabel)}]';
+        return formatCardRefMarkup(referenceId, label: referenceLabel);
     }
   }
 }
@@ -595,14 +578,13 @@ class CardDocument {
   int nextClozeGroup() {
     var maxGroup = 0;
     void scan(String s) {
-      if (!s.contains('[F#') && !s.contains('{{')) return;
-      for (final m in _clozeTagRe.allMatches(s)) {
-        final n = int.tryParse(m[1]!) ?? 0;
-        if (n > maxGroup) maxGroup = n;
-      }
+      if (!s.contains('{{')) return;
       for (final m in _ankiClozeRe.allMatches(s)) {
         final n = int.tryParse(m[1]!) ?? 0;
         if (n > maxGroup) maxGroup = n;
+      }
+      if (maxGroup == 0 && _shorthandClozeRe.hasMatch(s)) {
+        maxGroup = 1;
       }
     }
 
@@ -657,10 +639,28 @@ class CardDocument {
 
 final _whitespaceRe = RegExp(r'\s+');
 final _backtickRunRe = RegExp(r'`{3,}');
-final _clozeTagRe = RegExp(r'\[F#(\d+)');
 final _ankiClozeRe = RegExp(r'\{\{c(\d+)::', caseSensitive: false);
-final _choiceOptionRe = RegExp(r'^\s*([*-])[ \t]+(.+)$');
-final _blockHeaderRe = RegExp(r'^\[([A-Za-z]+)#([^\n#]*)#');
+final _shorthandClozeRe = RegExp(
+  r'\{\{(?!type\b)[^\}\n]+\}\}',
+  caseSensitive: false,
+);
+final _choiceOptionRe = RegExp(
+  r'^\s*(?:([*-])\s+\[([xX ])\][ \t]+|([*-])[ \t]+)(.+)$',
+);
+final _containerOpenRe = RegExp(
+  r'^[ \t]{0,3}:::[ \t]*([A-Za-z]+)(?:[ \t]+([^\n]*))?[ \t]*$',
+);
+final _containerCloseRe = RegExp(r'^[ \t]{0,3}:::[ \t]*$');
+final _standaloneMediaRe = RegExp(
+  r'^!\[((?:\\.|[^\]\n])*)\]\((media|mask|audio|tts):([^)\n]*)\)$',
+);
+final _standaloneCardRefRe = RegExp(
+  r'^\[((?:\\.|[^\]\n])*)\]\(card:([^)\s\n]+)\)$',
+);
+final _standaloneTypeRe = RegExp(
+  r'^\{\{type(?:[,\s]+([A-Za-z0-9_,-]+))?::(.+)\}\}$',
+  caseSensitive: false,
+);
 
 /// 返回首个非空白字符索引；全空白行返回 -1（零字符串分配）。
 int _firstNonWs(String s) {
@@ -754,59 +754,49 @@ bool _isAnswerSeparatorLine(String text, int start, int end) {
       text.codeUnitAt(s + 2) == 0x2d;
 }
 
-/// 顶层 `---` 分隔线拆分，严格跳过围栏代码块与 `[...]` 语法块内部（纯码点扫描零正则分配）。
+/// 顶层 `---` 分隔线拆分，严格跳过围栏代码块与 `:::...:::` 容器块内部。
 ({String front, String back, bool hasBack}) _splitTopLevelAnswerLine(
   String text,
 ) {
-  // 无 "---" 直接 O(1) 返回，绝大多数单面卡零扫描。
   if (!text.contains('---')) {
     return (front: text, back: '', hasBack: false);
   }
   var pos = 0;
-  var bracketDepth = 0;
   var fenceChar = 0;
   var fenceLen = 0;
+  var inContainer = false;
   final total = text.length;
 
   while (pos <= total) {
     final nl = text.indexOf('\n', pos);
     final lineEnd = nl == -1 ? total : nl;
+    final line = text.substring(pos, lineEnd);
 
     if (fenceChar != 0) {
-      if (_isFenceClose(text.substring(pos, lineEnd), fenceChar, fenceLen)) {
+      if (_isFenceClose(line, fenceChar, fenceLen)) {
         fenceChar = 0;
         fenceLen = 0;
       }
+    } else if (inContainer) {
+      if (_containerCloseRe.hasMatch(line)) {
+        inContainer = false;
+      }
     } else {
-      if (bracketDepth == 0) {
-        if (_isAnswerSeparatorLine(text, pos, lineEnd)) {
-          final front = text.substring(0, pos).trimRight();
-          final back = nl == -1 ? '' : text.substring(nl + 1).trimLeft();
-          return (front: front, back: back, hasBack: true);
-        }
-        final first = pos < lineEnd ? text.codeUnitAt(pos) : 0;
-        if (first == 0x60 || first == 0x7e || first == 0x20 || first == 0x09) {
-          final fence = _matchFenceOpen(text.substring(pos, lineEnd));
-          if (fence != null) {
-            fenceChar = fence.ch;
-            fenceLen = fence.len;
-            if (nl == -1) break;
-            pos = nl + 1;
-            continue;
-          }
+      if (_isAnswerSeparatorLine(text, pos, lineEnd)) {
+        final front = text.substring(0, pos).trimRight();
+        final back = nl == -1 ? '' : text.substring(nl + 1).trimLeft();
+        return (front: front, back: back, hasBack: true);
+      }
+      final first = pos < lineEnd ? text.codeUnitAt(pos) : 0;
+      if (first == 0x60 || first == 0x7e || first == 0x20 || first == 0x09) {
+        final fence = _matchFenceOpen(line);
+        if (fence != null) {
+          fenceChar = fence.ch;
+          fenceLen = fence.len;
         }
       }
-      for (var i = pos; i < lineEnd; i++) {
-        final ch = text.codeUnitAt(i);
-        if (ch == 0x5c && i + 1 < lineEnd) {
-          i++;
-          continue;
-        }
-        if (ch == 0x5b) {
-          bracketDepth++;
-        } else if (ch == 0x5d && bracketDepth > 0) {
-          bracketDepth--;
-        }
+      if (fenceChar == 0 && _containerOpenRe.hasMatch(line)) {
+        inContainer = true;
       }
     }
 
@@ -929,119 +919,182 @@ String? _matchMdOrdered(String line) {
   return start < n ? line.substring(start) : null;
 }
 
-/// O(1) 零分配预检该行从 [start] 起是否以独立图形块标签开头，
-/// 彻底杜绝 `[T#...]` / `[F#...]` / `[E#inline#...]` 进入跨行扫描。
-String? _extractStandaloneBracketTag(String line, int start) {
-  final n = line.length;
-  if (start + 4 >= n || line.codeUnitAt(start) != 0x5b) return null; // '['
-  var p = start + 1;
-  while (p < n) {
-    final c = line.codeUnitAt(p);
-    if ((c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a)) {
-      p++;
-    } else {
+({CardBlock block, int nextLine})? _tryParseContainerBlock(
+  List<String> lines,
+  int startLine,
+) {
+  final open = _containerOpenRe.firstMatch(lines[startLine]);
+  if (open == null) return null;
+  final kind = open[1]!.toLowerCase();
+  if (kind != 'choice' && kind != 'match') return null;
+  final rawParams = (open[2] ?? '').trim();
+  final params = rawParams.isEmpty
+      ? const <String>[]
+      : rawParams
+            .toLowerCase()
+            .split(RegExp(r'[\s,]+'))
+            .where((e) => e.isNotEmpty)
+            .toList();
+
+  var closeLine = -1;
+  for (var j = startLine + 1; j < lines.length; j++) {
+    if (_containerCloseRe.hasMatch(lines[j])) {
+      closeLine = j;
       break;
     }
   }
-  final tagLen = p - (start + 1);
-  if (tagLen == 0 || p >= n || line.codeUnitAt(p) != 0x23) return null; // '#'
-
-  String? tag;
-  final c0 = line.codeUnitAt(start + 1);
-  switch (tagLen) {
-    case 1:
-      if (c0 == 0x45) {
-        tag = 'E';
-      } else if (c0 == 0x50) {
-        tag = 'P';
-      }
-    case 3:
-      if (c0 == 0x50 &&
-          line.codeUnitAt(start + 2) == 0x69 &&
-          line.codeUnitAt(start + 3) == 0x63) {
-        tag = 'Pic';
-      } else if (c0 == 0x52 &&
-          line.codeUnitAt(start + 2) == 0x65 &&
-          line.codeUnitAt(start + 3) == 0x66) {
-        tag = 'Ref';
-      }
-    case 4:
-      if (c0 == 0x54 &&
-          line.codeUnitAt(start + 2) == 0x79 &&
-          line.codeUnitAt(start + 3) == 0x70 &&
-          line.codeUnitAt(start + 4) == 0x65) {
-        return 'Type';
-      } else if (c0 == 0x4d &&
-          line.codeUnitAt(start + 2) == 0x61 &&
-          line.codeUnitAt(start + 3) == 0x73 &&
-          line.codeUnitAt(start + 4) == 0x6b) {
-        tag = 'Mask';
-      } else if (c0 == 0x43 &&
-          line.codeUnitAt(start + 2) == 0x61 &&
-          line.codeUnitAt(start + 3) == 0x72 &&
-          line.codeUnitAt(start + 4) == 0x64) {
-        tag = 'Card';
-      }
-    case 5:
-      if (c0 == 0x4d &&
-          line.codeUnitAt(start + 2) == 0x61 &&
-          line.codeUnitAt(start + 3) == 0x74 &&
-          line.codeUnitAt(start + 4) == 0x63 &&
-          line.codeUnitAt(start + 5) == 0x68) {
-        tag = 'Match';
-      } else if (c0 == 0x41 &&
-          line.codeUnitAt(start + 2) == 0x75 &&
-          line.codeUnitAt(start + 3) == 0x64 &&
-          line.codeUnitAt(start + 4) == 0x69 &&
-          line.codeUnitAt(start + 5) == 0x6f) {
-        tag = 'Audio';
-      } else if (c0 == 0x53 &&
-          line.codeUnitAt(start + 2) == 0x70 &&
-          line.codeUnitAt(start + 3) == 0x65 &&
-          line.codeUnitAt(start + 4) == 0x61 &&
-          line.codeUnitAt(start + 5) == 0x6b) {
-        tag = 'Speak';
-      }
-    case 6:
-      if (c0 == 0x43 &&
-          line.codeUnitAt(start + 2) == 0x68 &&
-          line.codeUnitAt(start + 3) == 0x6f &&
-          line.codeUnitAt(start + 4) == 0x69 &&
-          line.codeUnitAt(start + 5) == 0x63 &&
-          line.codeUnitAt(start + 6) == 0x65) {
-        tag = 'Choice';
-      }
+  if (closeLine < 0) return null;
+  final raw = _joinLines(lines, startLine, closeLine + 1);
+  if (kind == 'choice') {
+    final options = <EditableChoiceOption>[];
+    for (var j = startLine + 1; j < closeLine; j++) {
+      final optLine = lines[j];
+      if (_isBlankLine(optLine)) continue;
+      final om = _choiceOptionRe.firstMatch(optLine);
+      if (om == null) return null;
+      final correct = om[2] != null
+          ? om[2]!.toLowerCase() == 'x'
+          : om[3] == '*';
+      options.add(EditableChoiceOption(correct: correct, text: om[4]!.trim()));
+    }
+    if (options.length < 2 || !options.any((o) => o.correct)) return null;
+    return (
+      block: CardBlock.choice(
+        options: options,
+        multi: params.contains('multi'),
+        fixed: params.contains('fixed'),
+        rawSource: raw,
+      ),
+      nextLine: closeLine + 1,
+    );
   }
-  if (tag == null) return null;
+  final pairs = <EditableMatchPair>[];
+  for (var j = startLine + 1; j < closeLine; j++) {
+    final pLine = lines[j];
+    if (_isBlankLine(pLine)) continue;
+    final sep = pLine.indexOf('=>');
+    if (sep <= 0) return null;
+    final left = pLine.substring(0, sep).trim();
+    final right = pLine.substring(sep + 2).trim();
+    if (left.isEmpty || right.isEmpty) return null;
+    pairs.add(EditableMatchPair(left: left, right: right));
+  }
+  if (pairs.length < 2) return null;
+  return (
+    block: CardBlock.match(
+      pairs: pairs,
+      fixed: params.contains('fixed'),
+      rawSource: raw,
+    ),
+    nextLine: closeLine + 1,
+  );
+}
 
-  // 非 Type 标签必须在同行内拥有第二个 `#` 分隔参数和正文
-  final secondHash = line.indexOf('#', p + 1);
-  if (secondHash < 0) return null;
-  if (tag == 'E') {
-    final inlineIdx = line.indexOf('inline', p + 1);
-    if (inlineIdx >= 0 && inlineIdx < secondHash) return null;
-  } else if (tag == 'P') {
-    var hasH = false;
-    for (var k = p + 1; k + 1 < secondHash; k++) {
-      if (line.codeUnitAt(k) == 0x48) {
-        final d = line.codeUnitAt(k + 1);
-        if (d >= 0x31 && d <= 0x34) {
-          hasH = true;
-          break;
+CardBlock? _tryParseStandaloneInlineBlock(String line) {
+  final trimmed = line.trim();
+  if (trimmed.isEmpty) return null;
+  final first = trimmed.codeUnitAt(0);
+
+  // 1. 媒体 / 遮挡 / 音频 / 朗读：`![...](media:|mask:|audio:|tts:...)`
+  if (first == 0x21) {
+    final m = _standaloneMediaRe.firstMatch(trimmed);
+    if (m == null) return null;
+    final label = _unescapeBasic(m[1]!);
+    final scheme = m[2]!.toLowerCase();
+    final rest = m[3]!.trim();
+    switch (scheme) {
+      case 'media':
+        if (rest.isEmpty) return null;
+        return CardBlock.image(rest, rawSource: line);
+      case 'mask':
+        final hash = rest.indexOf('#');
+        if (hash <= 0) return null;
+        final id = rest.substring(0, hash).trim();
+        final body = rest.substring(hash + 1).trim();
+        final parsed = ImageMaskData.parse(params: ['id/$id'], body: body);
+        if (parsed.data == null) return null;
+        return CardBlock.mask(parsed.data!, rawSource: line);
+      case 'audio':
+        if (rest.isEmpty) return null;
+        return CardBlock.audio(mediaId: rest, label: label, rawSource: line);
+      case 'tts':
+        if (label.trim().isEmpty) return null;
+        var spec = rest;
+        final qIdx = spec.indexOf('?');
+        if (qIdx >= 0) spec = spec.substring(0, qIdx).trim();
+        var lang = spec;
+        var rate = 1.0;
+        final atIdx = spec.lastIndexOf('@');
+        if (atIdx >= 0) {
+          final parsedRate = double.tryParse(spec.substring(atIdx + 1).trim());
+          if (parsedRate != null) {
+            lang = spec.substring(0, atIdx).trim();
+            rate = parsedRate.clamp(0.5, 1.5);
+          }
         }
+        return CardBlock.speak(
+          text: label.trim(),
+          lang: lang.isEmpty ? 'auto' : lang,
+          rate: rate,
+          rawSource: line,
+        );
+    }
+  }
+
+  // 2. 卡片引用：`[label](card:id)`
+  if (first == 0x5b) {
+    final m = _standaloneCardRefRe.firstMatch(trimmed);
+    if (m == null) return null;
+    final label = _unescapeBasic(m[1]!);
+    final id = m[2]!.trim();
+    if (id.isEmpty) return null;
+    return CardBlock.reference(cardId: id, label: label, rawSource: line);
+  }
+
+  // 3. 拼写题：`{{type[,case]::答案1|答案2[::提示]}}`
+  if (first == 0x7b) {
+    final m = _standaloneTypeRe.firstMatch(trimmed);
+    if (m == null) return null;
+    final flagsRaw = (m[1] ?? '').toLowerCase();
+    final caseSensitive = flagsRaw.split(RegExp(r'[,\s]+')).contains('case');
+    final rest = m[2]!;
+    // 按首个顶层 `::` 拆分答案与提示
+    var splitIdx = -1;
+    for (var i = 0; i + 1 < rest.length; i++) {
+      if (rest[i] == '\\') {
+        i++;
+        continue;
+      }
+      if (rest[i] == ':' && rest[i + 1] == ':') {
+        splitIdx = i;
+        break;
       }
     }
-    if (!hasH) return null;
+    final ansRaw = splitIdx >= 0 ? rest.substring(0, splitIdx) : rest;
+    final hint = splitIdx >= 0
+        ? _unescapeBasic(rest.substring(splitIdx + 2)).trim()
+        : '';
+    final answers = _splitEscapedPipe(ansRaw)
+        .map(_unescapeBasic)
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (answers.isEmpty) return null;
+    return CardBlock.type(
+      answers: answers,
+      hint: hint,
+      caseSensitive: caseSensitive,
+      rawSource: line,
+    );
   }
-  return tag;
+
+  return null;
 }
 
 List<CardBlock> _parseSide(String side) {
   final blocks = <CardBlock>[];
   final lines = side.split('\n');
   var i = 0;
-  // 记录前一次未闭合扫描已达文末的起始行，防止连续未闭合方括号退化为 O(N²)。
-  var unclosedCeiling = -1;
 
   while (i < lines.length) {
     final line = lines[i];
@@ -1088,7 +1141,17 @@ List<CardBlock> _parseSide(String side) {
       }
     }
 
-    // 2. 独立块级公式 $$...$$ 或 \[...\]
+    // 2. 容器块 :::choice / :::match ... :::
+    if (firstCu == 0x3a) {
+      final parsedContainer = _tryParseContainerBlock(lines, i);
+      if (parsedContainer != null) {
+        blocks.add(parsedContainer.block);
+        i = parsedContainer.nextLine;
+        continue;
+      }
+    }
+
+    // 3. 独立块级公式 $$...$$ 或 \[...\]
     if ((firstCu == 0x24 || firstCu == 0x5c) && firstIdx + 1 < line.length) {
       final secondCu = line.codeUnitAt(firstIdx + 1);
       if ((firstCu == 0x24 && secondCu == 0x24) ||
@@ -1123,26 +1186,17 @@ List<CardBlock> _parseSide(String side) {
       }
     }
 
-    // 3. 独立方括号块语法（O(1) 零分配预检 + 零缓冲定位闭合行）
-    if (firstCu == 0x5b) {
-      final parsedBracket = _tryParseStandaloneBracketBlock(
-        lines,
-        i,
-        firstBracketIdx: firstIdx,
-        skipUnclosedBefore: unclosedCeiling,
-      );
-      if (parsedBracket != null) {
-        if (parsedBracket.block != null) {
-          blocks.add(parsedBracket.block!);
-          i = parsedBracket.nextLine;
-          continue;
-        } else if (parsedBracket.hitUnclosedEof) {
-          unclosedCeiling = lines.length;
-        }
+    // 4. 独立单行媒体 / 遮挡 / 音频 / 朗读 / 引用 / 拼写块
+    if (firstCu == 0x21 || firstCu == 0x5b || firstCu == 0x7b) {
+      final inlineBlock = _tryParseStandaloneInlineBlock(line);
+      if (inlineBlock != null) {
+        blocks.add(inlineBlock);
+        i++;
+        continue;
       }
     }
 
-    // 4. Markdown 表格
+    // 5. Markdown 表格
     if (i + 1 < lines.length &&
         line.contains('|') &&
         lines[i + 1].contains('|')) {
@@ -1154,7 +1208,7 @@ List<CardBlock> _parseSide(String side) {
       }
     }
 
-    // 5. Markdown 标题 (# ~ ####)
+    // 6. Markdown 标题 (# ~ ####)
     if (firstCu == 0x23) {
       final heading = _matchMdHeading(line.trim());
       if (heading != null) {
@@ -1170,7 +1224,7 @@ List<CardBlock> _parseSide(String side) {
       }
     }
 
-    // 6. Markdown 引用块 (> ...)
+    // 7. Markdown 引用块 (> ...)
     if (firstCu == 0x3e) {
       final firstQuote = _matchMdQuote(line);
       if (firstQuote != null) {
@@ -1193,7 +1247,7 @@ List<CardBlock> _parseSide(String side) {
       }
     }
 
-    // 7. 无序列表
+    // 8. 无序列表
     if (firstCu == 0x2d || firstCu == 0x2a || firstCu == 0x2b) {
       final firstBullet = _matchMdBullet(line);
       if (firstBullet != null) {
@@ -1216,7 +1270,7 @@ List<CardBlock> _parseSide(String side) {
       }
     }
 
-    // 8. 有序列表
+    // 9. 有序列表
     if (firstCu >= 0x30 && firstCu <= 0x39) {
       final firstOrdered = _matchMdOrdered(line);
       if (firstOrdered != null) {
@@ -1239,18 +1293,13 @@ List<CardBlock> _parseSide(String side) {
       }
     }
 
-    // 9. 普通段落（零分配边界判断，避免重复完整解析结构块）
+    // 10. 普通段落
     final startLine = i;
     i++;
     while (i < lines.length) {
       final nextFirst = _firstNonWs(lines[i]);
       if (nextFirst < 0) break;
-      if (_startsStructuralBlock(
-        lines,
-        i,
-        nextFirst,
-        unclosedCeiling: unclosedCeiling,
-      )) {
+      if (_startsStructuralBlock(lines, i, nextFirst)) {
         break;
       }
       i++;
@@ -1277,16 +1326,13 @@ bool _isTableStartFast(List<String> lines, int i) {
   return true;
 }
 
-bool _startsStructuralBlock(
-  List<String> lines,
-  int i,
-  int firstIdx, {
-  required int unclosedCeiling,
-}) {
+bool _startsStructuralBlock(List<String> lines, int i, int firstIdx) {
   final line = lines[i];
   final first = line.codeUnitAt(firstIdx);
   if (first == 0x60 || first == 0x7e) {
     if (_matchFenceOpen(line) != null) return true;
+  } else if (first == 0x3a) {
+    if (_tryParseContainerBlock(lines, i) != null) return true;
   } else if (first == 0x23) {
     if (_matchMdHeading(line.trim()) != null) return true;
   } else if (first == 0x3e) {
@@ -1302,18 +1348,8 @@ bool _startsStructuralBlock(
           firstIdx + 1 < line.length &&
           line.codeUnitAt(firstIdx + 1) == 0x5b)) {
     return true;
-  } else if (first == 0x5b) {
-    if (i < unclosedCeiling) return false;
-    final tag = _extractStandaloneBracketTag(line, firstIdx);
-    if (tag != null) {
-      final res = _tryParseStandaloneBracketBlock(
-        lines,
-        i,
-        firstBracketIdx: firstIdx,
-        skipUnclosedBefore: unclosedCeiling,
-      );
-      if (res != null && res.block != null) return true;
-    }
+  } else if (first == 0x21 || first == 0x5b || first == 0x7b) {
+    if (_tryParseStandaloneInlineBlock(line) != null) return true;
   }
   if (i + 1 < lines.length &&
       line.contains('|') &&
@@ -1321,250 +1357,6 @@ bool _startsStructuralBlock(
     return true;
   }
   return false;
-}
-
-({CardBlock? block, int nextLine, bool hitUnclosedEof})?
-_tryParseStandaloneBracketBlock(
-  List<String> lines,
-  int startLine, {
-  required int firstBracketIdx,
-  int skipUnclosedBefore = -1,
-}) {
-  if (startLine < skipUnclosedBefore) return null;
-  final tag = _extractStandaloneBracketTag(lines[startLine], firstBracketIdx);
-  if (tag == null) return null;
-
-  // 第一阶段：零分配纯码点扫描闭合 ']' 与行尾非空文本
-  var depth = 0;
-  var foundEndLine = -1;
-  var hasTrailing = false;
-
-  for (var j = startLine; j < lines.length; j++) {
-    final l = lines[j];
-    final scanStart = j == startLine ? firstBracketIdx : 0;
-    for (var k = scanStart; k < l.length; k++) {
-      final ch = l.codeUnitAt(k);
-      if (ch == 0x5c && k + 1 < l.length) {
-        k++;
-        continue;
-      }
-      if (ch == 0x5b) {
-        depth++;
-      } else if (ch == 0x5d) {
-        depth--;
-        if (depth == 0) {
-          foundEndLine = j;
-          for (var t = k + 1; t < l.length; t++) {
-            final tc = l.codeUnitAt(t);
-            if (tc != 0x20 && tc != 0x09 && tc != 0x0d) {
-              hasTrailing = true;
-              break;
-            }
-          }
-          break;
-        }
-      }
-    }
-    if (foundEndLine != -1) break;
-  }
-
-  if (foundEndLine == -1) {
-    return (block: null, nextLine: startLine + 1, hitUnclosedEof: true);
-  }
-  if (hasTrailing) return null;
-
-  final raw = _joinLines(lines, startLine, foundEndLine + 1);
-  final trimmed = raw.trim();
-
-  // 特殊处理 [Type#...]（支持无参数 [Type#答案] 与带参数 [Type#hint/...,case#答案]）
-  if (tag == 'Type') {
-    final inner = trimmed.substring(6, trimmed.length - 1);
-    final hash = inner.indexOf('#');
-    final hasParamHash = hash >= 0 && !inner.substring(0, hash).contains('\n');
-    final params = hasParamHash
-        ? (hash == 0
-              ? const <String>[]
-              : inner
-                    .substring(0, hash)
-                    .split(',')
-                    .map((e) => e.trim())
-                    .where((e) => e.isNotEmpty)
-                    .toList())
-        : const <String>[];
-    final body = hasParamHash ? inner.substring(hash + 1) : inner;
-    final answers = _splitEscapedPipe(body)
-        .map(_unescapeBasic)
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
-    if (answers.isEmpty) return null;
-    var hint = '';
-    for (final p in params) {
-      if (p.startsWith('hint/')) {
-        hint = p.substring(5).trim();
-        break;
-      }
-    }
-    return (
-      block: CardBlock.type(
-        answers: answers,
-        hint: hint,
-        caseSensitive: params.contains('case'),
-        rawSource: raw,
-      ),
-      nextLine: foundEndLine + 1,
-      hitUnclosedEof: false,
-    );
-  }
-
-  final m = _blockHeaderRe.firstMatch(trimmed);
-  if (m == null) return null;
-  final params = m[2]!.isEmpty
-      ? const <String>[]
-      : m[2]!
-            .split(',')
-            .map((e) => e.trim())
-            .where((e) => e.isNotEmpty)
-            .toList();
-  final body = trimmed.substring(m.end, trimmed.length - 1);
-
-  String? paramOf(String prefix) {
-    for (final p in params) {
-      if (p.startsWith(prefix)) return p.substring(prefix.length);
-    }
-    return null;
-  }
-
-  switch (tag) {
-    case 'Choice':
-      final options = <EditableChoiceOption>[];
-      for (final optLine in body.split('\n')) {
-        if (_isBlankLine(optLine)) continue;
-        final om = _choiceOptionRe.firstMatch(optLine);
-        if (om == null) return null;
-        options.add(
-          EditableChoiceOption(correct: om[1] == '*', text: om[2]!.trim()),
-        );
-      }
-      if (options.length < 2 || !options.any((o) => o.correct)) return null;
-      return (
-        block: CardBlock.choice(
-          options: options,
-          multi: params.contains('multi'),
-          fixed: params.contains('fixed'),
-          rawSource: raw,
-        ),
-        nextLine: foundEndLine + 1,
-        hitUnclosedEof: false,
-      );
-    case 'Match':
-      final pairs = <EditableMatchPair>[];
-      for (final pLine in body.split('\n')) {
-        if (_isBlankLine(pLine)) continue;
-        final sep = pLine.indexOf('=>');
-        if (sep <= 0) return null;
-        final left = pLine.substring(0, sep).trim();
-        final right = pLine.substring(sep + 2).trim();
-        if (left.isEmpty || right.isEmpty) return null;
-        pairs.add(EditableMatchPair(left: left, right: right));
-      }
-      if (pairs.length < 2) return null;
-      return (
-        block: CardBlock.match(
-          pairs: pairs,
-          fixed: params.contains('fixed'),
-          rawSource: raw,
-        ),
-        nextLine: foundEndLine + 1,
-        hitUnclosedEof: false,
-      );
-    case 'E':
-      if (params.contains('inline')) return null;
-      return (
-        block: CardBlock.formula(body.trim(), rawSource: raw),
-        nextLine: foundEndLine + 1,
-        hitUnclosedEof: false,
-      );
-    case 'Pic':
-      final mediaId = paramOf('ID/');
-      if (mediaId == null || mediaId.isEmpty) return null;
-      return (
-        block: CardBlock.image(mediaId, rawSource: raw),
-        nextLine: foundEndLine + 1,
-        hitUnclosedEof: false,
-      );
-    case 'Mask':
-      final parsedMask = ImageMaskData.parse(params: params, body: body);
-      if (parsedMask.data == null) return null;
-      return (
-        block: CardBlock.mask(parsedMask.data!, rawSource: raw),
-        nextLine: foundEndLine + 1,
-        hitUnclosedEof: false,
-      );
-    case 'Audio':
-      final mediaId = paramOf('ID/');
-      if (mediaId == null || mediaId.isEmpty) return null;
-      return (
-        block: CardBlock.audio(
-          mediaId: mediaId,
-          label: _unescapeBasic(body),
-          rawSource: raw,
-        ),
-        nextLine: foundEndLine + 1,
-        hitUnclosedEof: false,
-      );
-    case 'Speak':
-      final lang = paramOf('lang/') ?? 'auto';
-      final rate = double.tryParse(paramOf('rate/') ?? '') ?? 1.0;
-      return (
-        block: CardBlock.speak(
-          text: _unescapeBasic(body),
-          lang: lang,
-          rate: rate.clamp(0.5, 1.5),
-          rawSource: raw,
-        ),
-        nextLine: foundEndLine + 1,
-        hitUnclosedEof: false,
-      );
-    case 'Ref':
-    case 'Card':
-      final cardId = paramOf('ID/');
-      if (cardId == null || cardId.isEmpty) return null;
-      return (
-        block: CardBlock.reference(
-          cardId: cardId,
-          label: _unescapeBasic(body),
-          embed: tag == 'Card',
-          rawSource: raw,
-        ),
-        nextLine: foundEndLine + 1,
-        hitUnclosedEof: false,
-      );
-    case 'P':
-      String? hParam;
-      for (final p in params) {
-        if (p.length == 2 &&
-            p.codeUnitAt(0) == 0x48 &&
-            p.codeUnitAt(1) >= 0x31 &&
-            p.codeUnitAt(1) <= 0x34) {
-          hParam = p;
-          break;
-        }
-      }
-      if (hParam == null) return null;
-      final level = hParam.codeUnitAt(1) - 0x30;
-      return (
-        block: CardBlock.heading(
-          level: level,
-          text: body.trim(),
-          rawSource: raw,
-        ),
-        nextLine: foundEndLine + 1,
-        hitUnclosedEof: false,
-      );
-    default:
-      return null;
-  }
 }
 
 ({CardBlock block, int nextLine})? _tryParseTableBlock(
@@ -1668,7 +1460,12 @@ String _unescapeBasic(String text) {
     final c = text.codeUnitAt(i);
     if (c == 0x5c && i + 1 < n) {
       final next = text.codeUnitAt(i + 1);
-      if (next == 0x5b || next == 0x5d || next == 0x5c) {
+      if (next == 0x5b ||
+          next == 0x5d ||
+          next == 0x5c ||
+          next == 0x3a ||
+          next == 0x7d ||
+          next == 0x7c) {
         buf.writeCharCode(next);
         i++;
         continue;

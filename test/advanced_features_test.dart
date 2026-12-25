@@ -48,7 +48,7 @@ void main() {
             id: id,
             deckId: 'filtered-ui',
             source: id == 'b'
-                ? '问题 b\n\n[Type#d 2]\n---\n答案 b'
+                ? '问题 b\n\n{{type::d 2}}\n---\n答案 b'
                 : '问题 $id\n---\n答案 $id',
             state: '{"difficulty":5.0,"stability":12.0,"version":6}',
             dueAt: DateTime(2027, 1, 1),
@@ -347,7 +347,7 @@ void main() {
     final c2 = StudyCard(
       id: 'c2',
       deckId: 'd_child',
-      source: '水分子由 [F#1#氢] 和 [F#2#氧] 组成 [Ref#ID/c1#关联词]',
+      source: '水分子由 {{c1::氢}} 和 {{c2::氧}} 组成 [关联词](card:c1)',
       plan: 'active',
     );
     await store.putCard(c1);
@@ -437,10 +437,10 @@ void main() {
       distractorAnswers: const ['香蕉', '橘子', '葡萄'],
       seed: 1,
     );
-    expect(autoChoice, contains('[Choice##'));
+    expect(autoChoice, contains(':::choice'));
     expect(autoChoice, contains('* 苹果'));
     final autoType = transformCardForPracticeMode('apple\n---\n苹果', 'autoType');
-    expect(autoType, contains('[Type#苹果]'));
+    expect(autoType, contains('{{type::苹果}}'));
 
     // 7. 深度统计计算
     final stats = await store.advancedStatistics(deckId: 'd_root', at: now);
@@ -457,10 +457,10 @@ void main() {
     });
     await store.putDeck(DeckData(id: 'd', name: '资料'));
     const sources = [
-      '[Pic#ID/photo-1#]\n---\n猫',
-      '[Pic#ID/photo-2#]\n---\n狗',
-      '求 [E#inline#x+1=0] 的解\n---\n-1',
-      '求 [E#inline#x-1=0] 的解\n---\n1',
+      '![](media:photo-1)\n---\n猫',
+      '![](media:photo-2)\n---\n狗',
+      '求 \$x+1=0\$ 的解\n---\n-1',
+      '求 \$x-1=0\$ 的解\n---\n1',
     ];
     for (final (i, source) in sources.indexed) {
       await store.putCard(StudyCard(id: '$i', deckId: 'd', source: source));
@@ -612,7 +612,7 @@ void main() {
         chapter: '细胞',
         tags: const ['重点', '生物/基础'],
         favorite: true,
-        source: '[T#B#线粒体]的作用？\n[Pic#ID/$mediaId#]\n---\n产生 ATP 与能量',
+        source: '**线粒体**的作用？\n![](media:$mediaId)\n---\n产生 ATP 与能量',
       ),
     );
     await store.putCard(
@@ -620,7 +620,7 @@ void main() {
         id: 'c_cloze',
         deckId: 'd_exp',
         chapter: '遗传',
-        source: 'DNA 由 [F#1#脱氧核苷酸] 构成\n---\n双螺旋结构',
+        source: 'DNA 由 {{c1::脱氧核苷酸}} 构成\n---\n双螺旋结构',
       ),
     );
 
@@ -714,13 +714,13 @@ void main() {
         deckId: 'd_rich',
         chapter: '微积分',
         source: [
-          r'求导公式：[E#inline#\frac{d}{dx}e^x = e^x]',
-          r'[E##\int_0^1 x^2 \, dx = \frac{1}{3}]',
-          '[Mask#ID/$imgId#1:0.1,0.2,0.3,0.25]',
+          r'求导公式：$\frac{d}{dx}e^x = e^x$',
+          r'$$\int_0^1 x^2 \, dx = \frac{1}{3}$$',
+          '![](mask:$imgId#1:0.1,0.2,0.3,0.25)',
           '| 符号 | 含义 | 备注 |\n| :--- | :---: | ---: |\n| α | 角度 | 弧度制 |',
-          '[Choice##\n* 正确项\n- 干扰项\n]',
-          '[Match##\n左一 => 右一\n左二 => 右二\n]',
-          '[Type#hint/英文#derivative|导数]',
+          ':::choice\n* 正确项\n- 干扰项\n:::',
+          ':::match\n左一 => 右一\n左二 => 右二\n:::',
+          '{{type::derivative|导数::英文}}',
           '---\n详细推导过程',
         ].join('\n'),
       ),

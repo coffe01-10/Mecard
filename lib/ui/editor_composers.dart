@@ -889,7 +889,7 @@ class _FormulaComposerState extends State<_FormulaComposer> {
                 : KeyedSubtree(
                     key: ValueKey('$_inline:$trimmed'),
                     child: ContentView(
-                      source: _inline ? '[E#inline#$trimmed]' : '[E##$trimmed]',
+                      source: _inline ? '\$$trimmed\$' : '\$\$$trimmed\$\$',
                       store: widget.store,
                       revealed: true,
                       interactive: false,
@@ -1300,13 +1300,11 @@ class _ClozeComposerState extends State<_ClozeComposer> {
       setState(() => _error = '请输入挖空答案。');
       return;
     }
-    final hint = _hint.text
-        .trim()
-        .replaceAll(',', '，')
-        .replaceAll('#', '＃')
-        .replaceAll('\n', ' ');
-    final params = hint.isEmpty ? '$_group' : '$_group,hint/$hint';
-    Navigator.pop(context, '[F#$params#${escapeCardSyntax(ans)}]');
+    final hint = _hint.text.trim().replaceAll('\n', ' ');
+    Navigator.pop(
+      context,
+      formatClozeMarkup(escapeCardSyntax(ans), group: _group, hint: hint),
+    );
   }
 
   @override

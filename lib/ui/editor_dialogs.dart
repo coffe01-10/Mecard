@@ -8,7 +8,7 @@ extension _EditorDialogs on _EditorPageState {
       'image' => _image('file'),
       'mask' => _newImageMask('file'),
       'audio' => _audio(),
-      _ => _insertReference(embed: kind == 'card'),
+      _ => _insertReference(),
     },
   );
 
@@ -191,21 +191,17 @@ extension _EditorDialogs on _EditorPageState {
     });
   }
 
-  Future<String?> _insertReference({
-    bool embed = false,
-    bool? targetBack,
-  }) async {
+  Future<String?> _insertReference({bool? targetBack}) async {
     final card = await showGlassSheet<StudyCard>(
       context: context,
       builder: (_) => _ReferencePicker(store: widget.store),
     );
     if (card != null && mounted) {
       final label = _short(card.source, 36);
-      final markup =
-          '[${embed ? 'Card' : 'Ref'}#ID/${card.id}#${embed ? '' : escapeCardSyntax(label)}]';
+      final markup = formatCardRefMarkup(card.id, label: label);
       if (_visualMode) {
         _visualKey.currentState?.insertBlock(
-          CardBlock.reference(cardId: card.id, label: label, embed: embed),
+          CardBlock.reference(cardId: card.id, label: label),
           targetBack: targetBack,
         );
       } else {
@@ -238,7 +234,7 @@ extension _EditorDialogs on _EditorPageState {
         ids.add(await widget.store.addMedia(name, bytes));
         if (!mounted) return null;
       }
-      final markup = ids.map((id) => '[Pic#ID/$id#]').join('\n');
+      final markup = ids.map((id) => formatImageMarkup(id)).join('\n');
       if (_visualMode) {
         _visualKey.currentState?.insertImages(ids, targetBack: targetBack);
       } else {
@@ -270,16 +266,16 @@ extension _EditorDialogs on _EditorPageState {
     return null;
   }
 
-  /// 光标位于已有 `[Pic#...]` 或 `[Mask#...]` 上时二次编辑遮罩，并支持清空后还原为 `[Pic#...]`。
+  /// 光标位于已有 `![](media:...)` 或 `![](mask:...)` 上时二次编辑遮罩，并支持清空后还原为普通图片。
   Future<String?> _editCurrentImageMask() async {
     final token = _activeImageOrMaskToken();
     if (token == null) return null;
     final source = _source.text;
     final mediaId = token.params
-        .firstWhere((p) => p.startsWith('ID/'), orElse: () => '')
-        .replaceFirst('ID/', '');
+        .firstWhere((p) => p.startsWith('id/'), orElse: () => '')
+        .replaceFirst('id/', '');
     if (mediaId.isEmpty) {
-      throw const FormatException('当前图片或遮挡语法缺少媒体编号（ID/...）');
+      throw const FormatException('当前图片或遮挡语法缺少媒体编号');
     }
     final bytes = await widget.store.media(mediaId);
     if (bytes == null) {
@@ -526,7 +522,7 @@ extension _EditorDialogs on _EditorPageState {
       final now = DateTime.now();
       final label =
           '录音 ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-      final markup = '[Audio#ID/$id#${escapeCardSyntax(label)}]';
+      final markup = formatAudioMarkup(id, label: label);
       if (_visualMode) {
         _visualKey.currentState?.insertBlock(
           CardBlock.audio(mediaId: id, label: label),
@@ -544,7 +540,7 @@ extension _EditorDialogs on _EditorPageState {
     if (file?.bytes == null) return null;
     final id = await widget.store.addMedia(file!.name, file.bytes!);
     if (!mounted) return null;
-    final markup = '[Audio#ID/$id#${escapeCardSyntax(file.name)}]';
+    final markup = formatAudioMarkup(id, label: file.name);
     if (_visualMode) {
       _visualKey.currentState?.insertBlock(
         CardBlock.audio(mediaId: id, label: file.name),
@@ -723,7 +719,7 @@ extension _EditorDialogs on _EditorPageState {
     if (_visualMode) {
       if (result.inline) {
         _visualKey.currentState?.insertInlineSnippet(
-          '[E#inline#${result.tex}]',
+          '\$${result.tex}\$',
           targetBack: targetBack,
         );
       } else {
@@ -735,7 +731,7 @@ extension _EditorDialogs on _EditorPageState {
       return;
     }
     if (result.inline) {
-      final snippet = r'\(' + result.tex + r'\)';
+      final snippet = '\$${result.tex}\$';
       final value = TextEditingValue(
         text: _source.text.replaceRange(start, end, snippet),
         selection: TextSelection.collapsed(offset: start + snippet.length),
@@ -743,7 +739,10 @@ extension _EditorDialogs on _EditorPageState {
       _writeSource(value);
       _sourceFocus.requestFocus();
     } else {
-      _insertExample('[E##${result.tex}]');
+      final blockTex = result.tex.contains('\n')
+          ? '\$\$\n${result.tex}\n\$\$'
+          : '\$\$${result.tex}\$\$';
+      _insertExample(blockTex);
     }
   }
 
@@ -805,7 +804,7 @@ extension _EditorDialogs on _EditorPageState {
       if (visual != null &&
           visual.hasActiveTextSelection &&
           targetBack == null) {
-        visual.wrapInlineFormat('[F#${visual.nextClozeGroup}#', ']');
+        visual.wrapInlineFormat('{{c${visual.nextClozeGroup}::', '}}');
         return;
       }
       final markup = await showGlassSheet<String>(
@@ -826,7 +825,7 @@ extension _EditorDialogs on _EditorPageState {
     final hasSelection = s.isValid && !s.isCollapsed;
     final group = _nextClozeGroupFromSource();
     if (hasSelection) {
-      _insert('[F#$group#', ']');
+      _insert('{{c$group::', '}}');
       return;
     }
     final markup = await showGlassSheet<String>(
@@ -1117,17 +1116,17 @@ class _ChoiceComposerState extends State<_ChoiceComposer> {
     if (_options.any((o) => o.text.trim().isEmpty) || _correct.isEmpty) {
       return null;
     }
-    final params = [if (!_random) 'fixed', if (_multi) 'multi'].join(',');
+    final flags = [if (_multi) 'multi', if (!_random) 'fixed'].join(' ');
     final question = _editing ? '' : _question.text.trim();
     final source = StringBuffer();
     if (question.isNotEmpty) source.writeln(escapeCardSyntax(question));
-    source.writeln('[Choice#$params#');
+    source.writeln(flags.isEmpty ? ':::choice' : ':::choice $flags');
     for (final option in _options) {
       final raw = option.text.trim();
       final text = _editing ? raw : escapeCardSyntax(raw);
       source.writeln('${_correct.contains(option) ? '*' : '-'} $text');
     }
-    source.write(']');
+    source.write(':::');
     return source.toString();
   }
 
@@ -1354,11 +1353,11 @@ class _MatchComposerState extends State<_MatchComposer> {
         )) {
       return null;
     }
-    final params = _random ? '' : 'fixed';
+    final header = _random ? ':::match' : ':::match fixed';
     final question = _editing ? '' : _question.text.trim();
     final source = StringBuffer();
     if (question.isNotEmpty) source.writeln(escapeCardSyntax(question));
-    source.writeln('[Match#$params#');
+    source.writeln(header);
     for (final pair in _pairs) {
       final left = _editing
           ? pair.left.text.trim()
@@ -1368,7 +1367,7 @@ class _MatchComposerState extends State<_MatchComposer> {
           : escapeCardSyntax(pair.right.text.trim());
       source.writeln('$left => $right');
     }
-    source.write(']');
+    source.write(':::');
     return source.toString();
   }
 

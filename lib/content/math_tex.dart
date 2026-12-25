@@ -4,7 +4,7 @@
 // （如 `align*`、`gather`、`equation`、`\ce`、`\pu`、`\mbox`、`\tag` 等）。
 // 本模块在渲染前将其规范化为等价的标准 TeX，避免公式报错或排版异常。
 
-/// 从 `[F#n#...]` 或 `{{cN::...}}` 提取公式内嵌套的挖空片段。
+/// 从 `{{cN::...}}` 提取公式内嵌套的挖空片段。
 typedef _FormulaClozeSpan = ({
   int start,
   int end,
@@ -13,7 +13,6 @@ typedef _FormulaClozeSpan = ({
   String? hint,
 });
 
-final _texFClozeHeaderRe = RegExp(r'\[F#(\d*)#');
 final _texCClozeHeaderRe = RegExp(r'\{\{c(\d+)::', caseSensitive: false);
 final _texBrRe = RegExp(r'<br\s*/?>', caseSensitive: false);
 final _texUnicodeSpaceRe = RegExp(r'[\u00A0\u2002-\u200A\u3000]');
@@ -73,24 +72,7 @@ List<_FormulaClozeSpan> _findFormulaClozes(String tex) {
   final spans = <_FormulaClozeSpan>[];
   var pos = 0;
   while (pos < tex.length) {
-    final ch = tex[pos];
-    if (ch == '[') {
-      final m = _texFClozeHeaderRe.matchAsPrefix(tex, pos);
-      if (m != null) {
-        final close = _findMatchingSquare(tex, pos);
-        if (close != null) {
-          spans.add((
-            start: pos,
-            end: close + 1,
-            group: m[1]!.isEmpty ? '1' : m[1]!,
-            body: tex.substring(m.end, close),
-            hint: null,
-          ));
-          pos = close + 1;
-          continue;
-        }
-      }
-    } else if (ch == '{') {
+    if (tex[pos] == '{') {
       final m = _texCClozeHeaderRe.matchAsPrefix(tex, pos);
       if (m != null) {
         var i = m.end;
@@ -156,7 +138,7 @@ List<_FormulaClozeSpan> _findFormulaClozes(String tex) {
   required bool revealed,
   required Set<String> openedGroups,
 }) {
-  if (!tex.contains('[F#') && !tex.contains('{{')) {
+  if (!tex.contains('{{')) {
     return (groups: const [], resolved: tex);
   }
   final spans = _findFormulaClozes(tex);
@@ -184,9 +166,9 @@ List<_FormulaClozeSpan> _findFormulaClozes(String tex) {
   return (groups: groups, resolved: out.toString());
 }
 
-/// 提取公式内部嵌套的挖空组编号（保持出现顺序去重），同时支持 `[F#n#...]` 与 `{{cN::...}}`。
+/// 提取公式内部嵌套的挖空组编号（保持出现顺序去重），支持 `{{cN::...}}`。
 List<String> formulaClozeGroups(String tex) {
-  if (!tex.contains('[F#') && !tex.contains('{{')) return const [];
+  if (!tex.contains('{{')) return const [];
   final groups = <String>[];
   for (final span in _findFormulaClozes(tex)) {
     if (!groups.contains(span.group)) groups.add(span.group);
@@ -194,7 +176,7 @@ List<String> formulaClozeGroups(String tex) {
   return groups;
 }
 
-/// 按揭晓状态替换公式内部嵌套的挖空标记 `[F#组号#答案]` 或 `{{c组号::答案::提示}}`。
+/// 按揭晓状态替换公式内部嵌套的挖空标记 `{{c组号::答案::提示}}`。
 String resolveFormulaCloze(
   String tex, {
   required bool revealed,

@@ -656,7 +656,7 @@ void main() {
       await store.putDeck(DeckData(id: 'other', name: '无关牌组'));
       final image = Uint8List.fromList([1, 2, 3]);
       final mediaId = await store.addMedia('original.png', image);
-      final original = '问题a\n[Pic#ID/$mediaId#]\n---\n答案';
+      final original = '问题a\n![](media:$mediaId)\n---\n答案';
       await store.putCard(
         (await store.card('a'))!.withValues({'source': original}),
       );

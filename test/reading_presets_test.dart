@@ -151,7 +151,7 @@ void main() {
                   ContentView(key: blankLine, source: '甲\n\n乙', store: store),
                   ContentView(
                     key: explicit,
-                    source: '[P##甲]\n[P##乙]',
+                    source: ':::center\n甲\n:::\n:::center\n乙\n:::',
                     store: store,
                   ),
                 ],
@@ -316,10 +316,17 @@ void main() {
         final saved = await _savedPreferences(store);
         expect(saved.cardLineHeight, 2.0);
         expect(saved.cardParagraphSpacing, 16.0);
-        expect(
-          _paragraphPadding(tester, paragraph),
-          const EdgeInsets.symmetric(vertical: 16),
-        );
+        double previewParagraphGap() =>
+            tester.getTopLeft(paragraph).dy -
+            tester
+                .getBottomLeft(
+                  find.descendant(
+                    of: find.byType(ContentView),
+                    matching: find.textContaining('顶点和开口'),
+                  ),
+                )
+                .dy;
+        expect(previewParagraphGap(), 16.0);
 
         final reset = find.text('恢复默认排版');
         await _showSetting(tester, reset);
@@ -328,10 +335,7 @@ void main() {
         expect(store.preferences.readingPreset, 'warm_paper');
         expect(_cardSurface(tester).color, const Color(0xfffaf4e8));
         expect(_paragraphStyle(tester, paragraph).height, 1.55);
-        expect(
-          _paragraphPadding(tester, paragraph),
-          const EdgeInsets.symmetric(vertical: 6),
-        );
+        expect(previewParagraphGap(), 6.0);
         final resetSaved = await _savedPreferences(store);
         expect(resetSaved.cardLineHeight, 1.55);
         expect(resetSaved.cardParagraphSpacing, 6.0);
@@ -359,12 +363,14 @@ void main() {
             deckId: 'reading',
             plan: 'active',
             source: r'''这是一段用于检验窄屏换行的卡片正文，完整显示每一句内容。
-[P#H2#解题步骤]
+## 解题步骤
 > 先观察条件与已知量，再确定需要求解的未知量。
-[P#L#列出所有可用的关系式。]
-[E##a^2 + b^2 = c^2]
+- 列出所有可用的关系式。
+$$a^2 + b^2 = c^2$$
 ---
-[P##解答可以在内容区内完整滚动。]''',
+:::center
+解答可以在内容区内完整滚动。
+:::''',
           ),
         );
 

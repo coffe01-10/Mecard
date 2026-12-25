@@ -280,10 +280,10 @@ void main() {
     );
     await store.saveCustomCardTemplate(
       name: '带图模板',
-      content: '模板 [Pic#ID/$template#]\n---\n答案',
+      content: '模板 ![](media:$template)\n---\n答案',
     );
     await store.putDeck(DeckData(id: 'common', name: '本机牌组', updatedAt: now));
-    await _putCard(store, 'saved', '已保存卡片 [Pic#ID/$attached#]', now);
+    await _putCard(store, 'saved', '已保存卡片 ![](media:$attached)', now);
     final preview = await WebDavSyncService.previewSync(store, client, at: now);
     expect(preview.pushed.count(WebDavSyncChange.media), 2);
     final report = await WebDavSyncService.sync(store, client, at: now);
@@ -308,7 +308,7 @@ void main() {
       id: 'encrypted-media',
     );
     await remote.putDeck(DeckData(id: 'common', name: '云端牌组', updatedAt: now));
-    await _putCard(remote, 'cloud-card', '云端卡片 [Pic#ID/$media#]', now);
+    await _putCard(remote, 'cloud-card', '云端卡片 ![](media:$media)', now);
     await client.connect();
     await WebDavSyncService.sync(remote, client, at: now);
     final mediaPath = '${_syncRoot}media/$media';
@@ -505,7 +505,7 @@ void main() {
       Uint8List.fromList([1, 2]),
       id: 'local-media',
     );
-    await _putCard(local, 'local-new', '本机新增 [Pic#ID/$localMedia#]', edited);
+    await _putCard(local, 'local-new', '本机新增 ![](media:$localMedia)', edited);
 
     await remote.putDeck(
       DeckData(id: 'cloud', name: '云端新牌组', updatedAt: edited),
@@ -518,7 +518,7 @@ void main() {
     await _putCard(
       remote,
       'remote-new',
-      '云端新增 [Pic#ID/$remoteMedia#]',
+      '云端新增 ![](media:$remoteMedia)',
       edited,
       deckId: 'cloud',
       active: true,
