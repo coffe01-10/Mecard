@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="212" height="68" viewBox="0 0 212 68" role="img" aria-label="Mecard" font-family="-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif">
+<title>Mecard</title>
+<style>
+  .tile { fill:#FFFFFF; stroke:#DCE5F4 }
+  .book-a { stop-color:#355596 }
+  .book-b { stop-color:#5880D4 }
+  .card-a { stop-color:#4B73C9 }
+  .card-b { stop-color:#7A9BF0 }
+  .word-me { fill:#182030 }
+  .drop { flood-color:#26407A; flood-opacity:.09 }
+  @media (prefers-color-scheme: dark) {
+    .tile { fill:#1C2436; stroke:#2E3B56 }
+    .book-a { stop-color:#6C95EC }
+    .book-b { stop-color:#93B5FF }
+    .card-a { stop-color:#82A9FF }
+    .card-b { stop-color:#B1A6FF }
+    .word-me { fill:#EFF4FF }
+    .drop { flood-color:#000000; flood-opacity:.38 }
+  }
+</style>
+<defs>
+  <linearGradient id="bookGrad" x1="16" y1="16" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+    <stop class="book-a" offset="0"/><stop class="book-b" offset="1"/>
+  </linearGradient>
+  <linearGradient id="cardGrad" x1="34" y1="14" x2="50" y2="44" gradientUnits="userSpaceOnUse">
+    <stop class="card-a" offset="0"/><stop class="card-b" offset="1"/>
+  </linearGradient>
+  <linearGradient id="wordGrad" x1="130" y1="18" x2="212" y2="52" gradientUnits="userSpaceOnUse">
+    <stop class="book-a" offset="0"/><stop class="card-b" offset="1"/>
+  </linearGradient>
+  <filter id="tileShadow" x="-25%" y="-25%" width="150%" height="160%">
+    <feDropShadow class="drop" dx="0" dy="3" stdDeviation="4"/>
+  </filter>
+</defs>
+<path d="M25.00,8.00 H47.00 C58.25,8.00 62.00,11.75 62.00,23.00 V45.00 C62.00,56.25 58.25,60.00 47.00,60.00 H25.00 C13.75,60.00 10.00,56.25 10.00,45.00 V23.00 C10.00,11.75 13.75,8.00 25.00,8.00 Z" class="tile" stroke-width="1.1" filter="url(#tileShadow)"/>
+<g transform="translate(14.0, 11.6) scale(0.42)">
+  <path fill="url(#bookGrad)" d="M12,35 C22,26 42,26 51,33 L51,88 C41,80 23,80 14,89 C10,93 5,90 5,84 L5,42 C5,38 8,36.5 12,35 Z"/>
+  <path fill="url(#bookGrad)" d="M51,88 C62,79 79,79 90,85 L90,34 L94,35.5 C98,37 100,40 100,44 L100,84 C100,90 95,93 90,89 C80,82 64,82 51,92 Z"/>
+  <path fill="url(#cardGrad)" d="M62,33 L78,16 C81,13 85,15 85,19 L85,55 C85,58 83.5,60.5 81,62.5 L65,76 C62,78.5 58,76.5 58,72.5 L58,39 C58,36.5 59.5,34.5 62,33 Z"/>
+</g>
+<text x="76" y="47.5" font-size="38" font-weight="750" letter-spacing="-1.0"><tspan class="word-me">Me</tspan><tspan fill="url(#wordGrad)">card</tspan></text>
+</svg>

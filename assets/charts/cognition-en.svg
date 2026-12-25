@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="308" viewBox="0 0 920 308" role="img" aria-label="Ratings · Last 30 Days" font-family="-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif">
+<title>Ratings · Last 30 Days</title>
+<style>
+  .bg { fill:#FAFBFD; stroke:#E5ECF6 }
+  .panel { fill:#FFFFFF; stroke:#E8EEF7 }
+  .soft { fill:#F3F6FB }
+  .grid { stroke:#EEF2F8 }
+  .axis { stroke:#D2DCEB }
+  .ink { fill:#182030 }
+  .ink2 { fill:#4A566D }
+  .muted { fill:#7B879E }
+  .pri { fill:#466EC2 }
+  .pri-s { stroke:#466EC2 }
+  .pri-bg { fill:#EDF3FD }
+  .area0 { stop-color:#466EC2; stop-opacity:.14 }
+  .area1 { stop-color:#466EC2; stop-opacity:.0 }
+  .ebb-s { stroke:#9AA8BF }
+  .grn { fill:#299076 }
+  .grn-s { stroke:#299076 }
+  .grn-bg { fill:#E8F6F1 }
+  .amb { fill:#C28228 }
+  .amb-s { stroke:#CE8F35 }
+  .amb-bg { fill:#FBF3E2 }
+  .red { fill:#C65A56 }
+  .red-s { stroke:#C65A56 }
+  .red-bg { fill:#FCEEEA }
+  .vio { fill:#7361C2 }
+  .vio-s { stroke:#7361C2 }
+  .vio-bg { fill:#F1EEFC }
+  .track { fill:#EDF1F7 }
+  .ring-gap { stroke:#FAFBFD }
+  .today-bg { fill:#466EC2; fill-opacity:.05 }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill:#121722; stroke:#232C3F }
+    .panel { fill:#181F2E; stroke:#263046 }
+    .soft { fill:#1C2436 }
+    .grid { stroke:#1F283B }
+    .axis { stroke:#34425E }
+    .ink { fill:#EFF4FF }
+    .ink2 { fill:#B8C4DA }
+    .muted { fill:#7F8EA9 }
+    .pri { fill:#7FA7FA }
+    .pri-s { stroke:#7FA7FA }
+    .pri-bg { fill:#1E2E4E }
+    .area0 { stop-color:#7FA7FA; stop-opacity:.18 }
+    .area1 { stop-color:#7FA7FA; stop-opacity:.0 }
+    .ebb-s { stroke:#62728F }
+    .grn { fill:#57C9A9 }
+    .grn-s { stroke:#57C9A9 }
+    .grn-bg { fill:#17352E }
+    .amb { fill:#EBB45A }
+    .amb-s { stroke:#EBB45A }
+    .amb-bg { fill:#362A16 }
+    .red { fill:#EB837E }
+    .red-s { stroke:#EB837E }
+    .red-bg { fill:#3A2022 }
+    .vio { fill:#ACA0F5 }
+    .vio-s { stroke:#ACA0F5 }
+    .vio-bg { fill:#272244 }
+    .track { fill:#20293D }
+    .ring-gap { stroke:#121722 }
+    .today-bg { fill:#7FA7FA; fill-opacity:.08 }
+  }
+</style>
+
+<path d="M22.60,0.60 H897.40 C913.90,0.60 919.40,6.10 919.40,22.60 V285.40 C919.40,301.90 913.90,307.40 897.40,307.40 H22.60 C6.10,307.40 0.60,301.90 0.60,285.40 V22.60 C0.60,6.10 6.10,0.60 22.60,0.60 Z" class="bg" stroke-width="1.1"/>
+<text class="ink" x="38" y="47" font-size="18" font-weight="700">Ratings · Last 30 Days</text>
+<text class="muted" x="882" y="46" text-anchor="end" font-size="12.5" font-weight="500">100 formal reviews</text>
+
+<circle class="track" cx="176.0" cy="182.0" r="74.0" fill="none" stroke-width="15" opacity=".55"/>
+<path d="M179.55,108.09 A74.0,74.0 0 0 1 202.22,251.20" fill="none" class="grn-s" stroke-width="15" stroke-linecap="round"/><path d="M195.46,253.39 A74.0,74.0 0 0 1 106.80,208.22" fill="none" class="amb-s" stroke-width="15" stroke-linecap="round"/><path d="M104.61,201.46 A74.0,74.0 0 0 1 114.11,141.43" fill="none" class="red-s" stroke-width="15" stroke-linecap="round"/><path d="M118.29,135.68 A74.0,74.0 0 0 1 172.45,108.09" fill="none" class="vio-s" stroke-width="15" stroke-linecap="round"/>
+<text class="ink" x="176.0" y="188.0" text-anchor="middle" font-size="32" font-weight="750" letter-spacing="-0.8">85%</text>
+<text class="muted" x="176.0" y="209.0" text-anchor="middle" font-size="12" font-weight="500">Retained</text>
+
+<circle class="grn" cx="349.0" cy="108" r="4"/><text class="ink" x="362.0" y="112" font-size="13.5" font-weight="600">Know</text><text class="ink2" x="864.0" y="112" text-anchor="end" font-size="13" font-weight="650">45%</text><rect class="track" x="344.0" y="123" width="520" height="8" rx="4"/><rect class="grn" x="344.0" y="123" width="234.0" height="8" rx="4" opacity=".88"/><circle class="amb" cx="349.0" cy="156" r="4"/><text class="ink" x="362.0" y="160" font-size="13.5" font-weight="600">Vague</text><text class="ink2" x="864.0" y="160" text-anchor="end" font-size="13" font-weight="650">25%</text><rect class="track" x="344.0" y="171" width="520" height="8" rx="4"/><rect class="amb" x="344.0" y="171" width="130.0" height="8" rx="4" opacity=".88"/><circle class="red" cx="349.0" cy="204" r="4"/><text class="ink" x="362.0" y="208" font-size="13.5" font-weight="600">Forgot</text><text class="ink2" x="864.0" y="208" text-anchor="end" font-size="13" font-weight="650">15%</text><rect class="track" x="344.0" y="219" width="520" height="8" rx="4"/><rect class="red" x="344.0" y="219" width="78.0" height="8" rx="4" opacity=".88"/><circle class="vio" cx="349.0" cy="252" r="4"/><text class="ink" x="362.0" y="256" font-size="13.5" font-weight="600">Mastered</text><text class="ink2" x="864.0" y="256" text-anchor="end" font-size="13" font-weight="650">15%</text><rect class="track" x="344.0" y="267" width="520" height="8" rx="4"/><rect class="vio" x="344.0" y="267" width="78.0" height="8" rx="4" opacity=".88"/>
+</svg>
