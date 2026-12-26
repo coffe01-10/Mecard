@@ -33,8 +33,8 @@ final class StudyRemindersManager {
       MecardSharedStorage.save(snapshot)
       self.reloadWidgets()
 
-      let prefs = self.withReadableDatabase { db in
-        self.readSettingJson(db, key: "preferences")
+      let prefs = self.withReadableDatabase { db -> [String: Any] in
+        self.readSettingJson(db, key: "preferences") ?? [:]
       } ?? [:]
 
       let enabled = (prefs["studyReminder"] as? Bool) ?? false
@@ -356,9 +356,9 @@ final class StudyRemindersManager {
         guard let data = payloadRaw.data(using: .utf8),
               let deckJson = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
         if let limitNum = deckJson["reviewLimit"] as? NSNumber {
-          remaining[deckId] = limitNum.intValue
+          remaining.updateValue(limitNum.intValue, forKey: deckId)
         } else {
-          remaining[deckId] = nil as Int?
+          remaining.updateValue(nil, forKey: deckId)
         }
       }
     }
