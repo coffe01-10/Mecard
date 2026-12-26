@@ -150,6 +150,23 @@ class _StudyReminderPageState extends State<_StudyReminderPage>
                 ),
               ),
             ],
+            if (LiveActivityService.supported) ...[
+              _AppearanceHeader('灵动岛与实时活动', Icons.auto_awesome_outlined),
+              _AppearanceCard(
+                child: GlassSwitchListTile(
+                  title: const Text('学习与专注实时上岛'),
+                  subtitle: const Text('在灵动岛和锁屏实时展示复习进度、番茄钟、听背、模考与录音计时'),
+                  value: p.liveActivity,
+                  onChanged: !_working
+                      ? (enabled) => _action(context, () async {
+                          widget.store.preferences.liveActivity = enabled;
+                          await widget.store.savePreferences();
+                          await LiveActivityService.setEnabled(enabled);
+                        })
+                      : null,
+                ),
+              ),
+            ],
           ],
         ),
       );

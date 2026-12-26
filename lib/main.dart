@@ -8,6 +8,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as modern;
 import 'data/app_store.dart';
 import 'data/database.dart';
 import 'data/diagnostics.dart';
+import 'data/live_activity.dart';
 import 'data/profile_manager.dart';
 import 'data/study_reminders.dart';
 import 'ui/app.dart';
@@ -125,6 +126,7 @@ class _BootstrapState extends State<Bootstrap> {
     _activeStore = null;
     if (previous != null) {
       _widgetRefreshTimer?.cancel();
+      unawaited(LiveActivityService.endAll(dismissImmediately: true));
       // 先标记并释放旧 AppStore，阻止在途异步任务继续通知或写入，再关闭底层数据库。
       previous.dispose();
       await previous.db.close();
@@ -143,6 +145,7 @@ class _BootstrapState extends State<Bootstrap> {
       store.practiceSession().ignore();
       store.learningPlan().ignore();
       store.examPlans().ignore();
+      unawaited(LiveActivityService.setEnabled(store.preferences.liveActivity));
       if (StudyReminders.supported) {
         // 学习提醒的原生通道初始化延后至首帧绘制完成之后，避免与冷启动首帧抢占主线程。
         WidgetsBinding.instance.addPostFrameCallback((_) {

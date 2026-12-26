@@ -403,6 +403,8 @@ class _ExamQuizPageState extends State<_ExamQuizPage>
   int _index = 0;
   bool _scratchOpen = false;
   bool _dialogOpen = false;
+  DateTime? _examDeadline;
+  bool _examUrgentNotified = false;
 
   _ExamQuestion get _current => _questions[_index];
   int get _answered => _questions.where((q) => q.answered).length;
@@ -419,8 +421,69 @@ class _ExamQuizPageState extends State<_ExamQuizPage>
     if (binding.lifecycleState == null ||
         binding.lifecycleState == AppLifecycleState.resumed) {
       _elapsed.start();
+      _refreshExamDeadline();
       _scheduleTimer();
+      _syncLiveActivity();
     }
+  }
+
+  void _refreshExamDeadline() {
+    final remaining = _remaining;
+    _examDeadline = remaining == null ? null : DateTime.now().add(remaining);
+  }
+
+  String _formatExamClock(Duration d) {
+    final sec = d.inSeconds.clamp(0, 99 * 3600);
+    final m = sec ~/ 60;
+    final s = sec % 60;
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
+  void _syncLiveActivity({bool paused = false}) {
+    if (!LiveActivityService.supported) return;
+    if (!widget.store.preferences.liveActivity || _results != null) {
+      unawaited(LiveActivityService.clear('exam'));
+      return;
+    }
+    final remaining = _remaining;
+    final limit = widget.timeLimit;
+    final urgent = remaining != null && remaining <= const Duration(minutes: 2);
+    final total = _questions.length;
+    final answered = _answered;
+    final title = widget.cards.isNotEmpty
+        ? (widget.store.cachedDeck(widget.cards.first.deckId)?.name ?? '限时模考')
+        : '限时模考';
+    final deadline = !paused ? _examDeadline : null;
+    final startMs = deadline != null && limit != null
+        ? deadline.subtract(limit).millisecondsSinceEpoch
+        : null;
+    unawaited(
+      LiveActivityService.update(
+        'exam',
+        LiveActivityPayload(
+          mode: LiveActivityMode.exam,
+          title: title,
+          subtitle: paused
+              ? '模考已暂停 · 第 ${_index + 1}/$total 题'
+              : '第 ${_index + 1}/$total 题 · 已答 $answered 题',
+          badge: limit != null ? (urgent ? '即将交卷' : '限时模考') : '模拟测验',
+          completed: answered,
+          total: total,
+          remaining: (total - answered).clamp(0, total),
+          progress: total > 0 ? (answered / total).clamp(0.0, 1.0) : 0.0,
+          timerStartEpochMs: startMs,
+          timerEndEpochMs: deadline?.millisecondsSinceEpoch,
+          countsDown: deadline != null,
+          paused: paused && remaining != null,
+          pausedClockText: paused && remaining != null
+              ? _formatExamClock(remaining)
+              : null,
+          urgent: urgent,
+          deepLink: 'mecard://exam',
+        ),
+        enabled: widget.store.preferences.liveActivity,
+      ),
+    );
   }
 
   @override
@@ -428,11 +491,15 @@ class _ExamQuizPageState extends State<_ExamQuizPage>
     if (_results != null) return;
     if (state == AppLifecycleState.resumed) {
       _elapsed.start();
+      _refreshExamDeadline();
       _scheduleTimer();
+      _syncLiveActivity();
     } else {
       _elapsed.stop();
+      _examDeadline = null;
       _timer?.cancel();
       _current.stopAudio();
+      _syncLiveActivity(paused: true);
     }
   }
 
@@ -451,6 +518,10 @@ class _ExamQuizPageState extends State<_ExamQuizPage>
           _finish();
         } else {
           _clock.value = remaining;
+          if (!_examUrgentNotified && remaining <= const Duration(minutes: 2)) {
+            _examUrgentNotified = true;
+            _syncLiveActivity();
+          }
           _scheduleTimer();
         }
       },
@@ -458,7 +529,10 @@ class _ExamQuizPageState extends State<_ExamQuizPage>
   }
 
   void _onObjectiveProgressChanged() {
-    if (_results == null) setState(() {});
+    if (_results == null) {
+      setState(() {});
+      _syncLiveActivity();
+    }
   }
 
   void _goTo(int index) {
@@ -470,6 +544,7 @@ class _ExamQuizPageState extends State<_ExamQuizPage>
       _index = index;
       _visited.add(index);
     });
+    _syncLiveActivity();
   }
 
   void _toggleMark() {
@@ -688,6 +763,7 @@ class _ExamQuizPageState extends State<_ExamQuizPage>
     _timer?.cancel();
     _elapsed.stop();
     _current.stopAudio();
+    unawaited(LiveActivityService.clear('exam'));
     AppHaptics.medium(context);
     // 提交会解锁 ContentView 的判定样式。同一帧卸载考场，
     // 避免任何已评分的题面经由转场或退场帧显示。
@@ -702,6 +778,7 @@ class _ExamQuizPageState extends State<_ExamQuizPage>
   void dispose() {
     final binding = WidgetsBinding.instance;
     binding.removeObserver(this);
+    unawaited(LiveActivityService.clear('exam'));
     _timer?.cancel();
     _elapsed.stop();
     _clock.dispose();

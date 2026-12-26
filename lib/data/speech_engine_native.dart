@@ -11,6 +11,7 @@ SpeechEngine createSpeechEngine() => _NativeSpeechEngine();
 class _NativeSpeechEngine implements SpeechEngine {
   final _tts = FlutterTts();
   Completer<void>? _completion;
+  bool _iosAudioConfigured = false;
 
   _NativeSpeechEngine() {
     _tts.setCompletionHandler(_complete);
@@ -30,6 +31,16 @@ class _NativeSpeechEngine implements SpeechEngine {
   @override
   Future<void> configure(SpeechUtterance utterance) async {
     if (Platform.isLinux) throw UnsupportedError('Linux 暂不支持系统朗读，可播放卡片录音');
+    if (Platform.isIOS && !_iosAudioConfigured) {
+      _iosAudioConfigured = true;
+      await _tts.setSharedInstance(true);
+      await _tts.setIosAudioCategory(IosTextToSpeechAudioCategory.playback, [
+        IosTextToSpeechAudioCategoryOptions.allowBluetooth,
+        IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
+        IosTextToSpeechAudioCategoryOptions.mixWithOthers,
+        IosTextToSpeechAudioCategoryOptions.defaultToSpeaker,
+      ], IosTextToSpeechAudioMode.spokenAudio);
+    }
     final language = utterance.resolvedLanguage;
     final voices = (await _tts.getVoices as List).cast<Map>();
     final available = voices

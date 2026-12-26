@@ -41,6 +41,9 @@ jobs:
 
           echo "Embedded Frameworks:"
           ls -la "$STAGE_DIR/Payload/Runner.app/Frameworks" || true
+          echo "Embedded PlugIns (Dynamic Island & Widgets):"
+          ls -la "$STAGE_DIR/Payload/Runner.app/PlugIns"
+          test -d "$STAGE_DIR/Payload/Runner.app/PlugIns/MecardWidgetsExtension.appex"
 
           (cd "$STAGE_DIR" && zip -r -y "../$IPA_NAME" Payload)
           rm -rf "$STAGE_DIR"

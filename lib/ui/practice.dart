@@ -552,6 +552,7 @@ class _PracticePageState extends State<_PracticePage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(LiveActivityService.clear('practice'));
     _elapsed.stop();
     _keyboardFocus.dispose();
     _scratchpad.dispose();
@@ -563,6 +564,45 @@ class _PracticePageState extends State<_PracticePage>
       session == null || session.total == 0
       ? null
       : (session.completed + session.skipped) / session.total;
+
+  void _syncLiveActivity() {
+    if (!LiveActivityService.supported) return;
+    final session = _session;
+    final card = _card;
+    if (!widget.store.preferences.liveActivity ||
+        session == null ||
+        session.queue.isEmpty ||
+        card == null) {
+      unawaited(LiveActivityService.clear('practice'));
+      return;
+    }
+    final modeBadge = switch (session.mode) {
+      'reverse' => '反向练习',
+      'autoChoice' => '自动四选一',
+      'autoType' => '自动拼写',
+      _ => '专项练习',
+    };
+    final done = session.completed + session.skipped;
+    final title = widget.store.cachedDeck(card.deckId)?.name ?? '专项练习';
+    unawaited(
+      LiveActivityService.update(
+        'practice',
+        LiveActivityPayload(
+          mode: LiveActivityMode.practice,
+          title: title,
+          subtitle:
+              '已练 $done / ${session.total} 张 · 剩余 ${session.queue.length} 张',
+          badge: modeBadge,
+          completed: done,
+          total: session.total,
+          remaining: session.queue.length,
+          progress: _progress(session) ?? 0.0,
+          deepLink: 'mecard://practice',
+        ),
+        enabled: widget.store.preferences.liveActivity,
+      ),
+    );
+  }
 
   String? _distractorDeckId;
   Map<String, String>? _distractorPool;
@@ -626,6 +666,7 @@ class _PracticePageState extends State<_PracticePage>
           _elapsed.reset();
           _syncClock();
         });
+        _syncLiveActivity();
         if (justCompleted) AppHaptics.medium(context);
       }
     } catch (e, stack) {

@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 /// 原生端系统密钥库抽象：
 /// - Android：通过 MethodChannel 调用系统 AndroidKeyStore（AES-256-GCM 硬件/系统密钥）。
+/// - iOS：通过 MethodChannel 调用系统钥匙串（Keychain）。
 /// - Windows：通过 FFI 调用系统 DPAPI（`CryptProtectData` / `CryptUnprotectData`）按当前用户凭据加密落盘。
 /// - macOS：通过系统 Keychain（`security`）保存。
 /// - Linux：优先调用系统 Secret Service（`secret-tool`），不可用时退回会话内存。
@@ -23,12 +24,14 @@ abstract final class SecureCredentials {
 
   static bool get usesPersistentKeychain =>
       Platform.isAndroid ||
+      Platform.isIOS ||
       Platform.isWindows ||
       Platform.isMacOS ||
       Platform.isLinux;
 
   static String get storageLabel {
     if (Platform.isAndroid) return 'Android 系统密钥库（AndroidKeyStore AES-GCM 加密）';
+    if (Platform.isIOS) return 'iOS 系统钥匙串（Keychain）';
     if (Platform.isWindows) return 'Windows 系统凭据保护（DPAPI 当前用户加密）';
     if (Platform.isMacOS) return 'macOS 系统钥匙串（Keychain）';
     if (Platform.isLinux) return 'Linux 系统密钥环（Secret Service）';
@@ -46,7 +49,7 @@ abstract final class SecureCredentials {
       return true;
     }
     try {
-      if (Platform.isAndroid) {
+      if (Platform.isAndroid || Platform.isIOS) {
         await _channel.invokeMethod<void>('write', {
           'key': key,
           'value': value,
@@ -109,7 +112,7 @@ abstract final class SecureCredentials {
   static Future<String?> read(String key) async {
     if (_memoryFallback.containsKey(key)) return _memoryFallback[key];
     try {
-      if (Platform.isAndroid) {
+      if (Platform.isAndroid || Platform.isIOS) {
         return await _channel.invokeMethod<String>('read', {'key': key});
       }
       if (Platform.isWindows) {
@@ -159,7 +162,7 @@ abstract final class SecureCredentials {
   static Future<void> delete(String key) async {
     _memoryFallback.remove(key);
     try {
-      if (Platform.isAndroid) {
+      if (Platform.isAndroid || Platform.isIOS) {
         await _channel.invokeMethod<void>('delete', {'key': key});
         return;
       }

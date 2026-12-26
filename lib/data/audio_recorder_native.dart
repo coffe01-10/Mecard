@@ -6,7 +6,7 @@ import 'audio_recorder.dart';
 
 const _recorderChannel = MethodChannel('mecard/audio_recorder');
 
-bool get isAudioRecordingSupported => Platform.isAndroid;
+bool get isAudioRecordingSupported => Platform.isAndroid || Platform.isIOS;
 
 AudioRecorderSession createAudioRecorder() => _NativeAudioRecorderSession();
 
@@ -15,7 +15,7 @@ class _NativeAudioRecorderSession implements AudioRecorderSession {
 
   @override
   Future<void> start() async {
-    if (!Platform.isAndroid) {
+    if (!Platform.isAndroid && !Platform.isIOS) {
       throw UnsupportedError('当前桌面平台暂不支持应用内直接录音，请先录好音频后通过文件导入。');
     }
     try {

@@ -1627,6 +1627,7 @@ class _AudioRecorderDialogState extends State<_AudioRecorderDialog> {
   @override
   void dispose() {
     _timer?.cancel();
+    unawaited(LiveActivityService.clear('recording', dismissImmediately: true));
     if (_recording) {
       unawaited(_session.cancel());
     }
@@ -1640,6 +1641,22 @@ class _AudioRecorderDialogState extends State<_AudioRecorderDialog> {
         await _session.cancel();
         return;
       }
+      final startMs = DateTime.now().millisecondsSinceEpoch;
+      unawaited(
+        LiveActivityService.update(
+          'recording',
+          LiveActivityPayload(
+            mode: LiveActivityMode.recording,
+            title: '卡片语音录制',
+            subtitle: '正在录制卡片语音…',
+            badge: '录音中',
+            timerStartEpochMs: startMs,
+            countsDown: false,
+            deepLink: 'mecard://editor',
+          ),
+          enabled: LiveActivityService.isEnabled,
+        ),
+      );
       setState(() {
         _recording = true;
         _seconds = 0;
@@ -1664,6 +1681,9 @@ class _AudioRecorderDialogState extends State<_AudioRecorderDialog> {
     try {
       final result = await _session.stop();
       _recording = false;
+      unawaited(
+        LiveActivityService.clear('recording', dismissImmediately: true),
+      );
       if (!mounted) return;
       if (result == null) {
         setState(() {
@@ -1686,6 +1706,7 @@ class _AudioRecorderDialogState extends State<_AudioRecorderDialog> {
   Future<void> _cancel() async {
     _timer?.cancel();
     _recording = false;
+    unawaited(LiveActivityService.clear('recording', dismissImmediately: true));
     await _session.cancel();
     if (mounted) Navigator.pop(context);
   }

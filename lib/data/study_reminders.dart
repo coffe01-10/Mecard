@@ -5,11 +5,13 @@ import 'package:path_provider/path_provider.dart';
 
 import '../storage_names.dart';
 
-/// Android 负责定时与发送时读取数量，应用无需常驻。
+/// Android / iOS 原生负责定时与只读统计待复习数量，应用无需常驻。
 abstract final class StudyReminders {
   static const _channel = MethodChannel('mecard/study_reminders');
   static bool get supported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   // 档案快速切换时复用同一目录请求，按发起顺序交给 Android 的串行队列。
   static final _directory = getApplicationSupportDirectory();
@@ -42,7 +44,7 @@ abstract final class StudyReminders {
   static Future<bool> preview() async =>
       supported && (await _channel.invokeMethod<bool>('preview'))!;
 
-  /// 通知 Android 桌面小组件重新统计今日待学张数与热力点阵。
+  /// 通知 Android / iOS 桌面与锁屏小组件重新统计今日待学张数与热力点阵。
   static Future<void> refreshWidgets() async {
     if (!supported) return;
     try {

@@ -173,6 +173,9 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
     remainingSec: 25 * 60,
     isBreak: false,
   ));
+  DateTime? _pomoPeriodStart;
+  DateTime? _pomoPeriodEnd;
+  DateTime? _handsFreeThinkEnd;
   int _prefetchRunId = 0;
   // 听觉免手背诵模式（Hands-free）
   bool _handsFree = false;
@@ -195,6 +198,7 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
     _tickTimer?.cancel();
     _handsFreeRunId++;
     CardSpeechController.instance.stop(owner: _handsFreeSpeechOwner);
+    unawaited(LiveActivityService.clear('study'));
     _watch.stop();
     _cardElapsedSec.dispose();
     _pomoState.dispose();
@@ -246,6 +250,8 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
             remainingSec: nextBreak ? 5 * 60 : 25 * 60,
             isBreak: nextBreak,
           );
+          _syncPomoWindow();
+          _syncLiveActivity();
           _toast(
             context,
             nextBreak ? '专注 25 分钟达成！休息 5 分钟再继续' : '休息结束，开始新一轮 25 分钟专注',
@@ -261,8 +267,145 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
     return '$m:${s.toString().padLeft(2, '0')}';
   }
 
+  void _syncPomoWindow() {
+    if (_pomoEnabled && !_pomoPaused) {
+      final state = _pomoState.value;
+      final totalSec = state.isBreak ? 5 * 60 : 25 * 60;
+      final end = DateTime.now().add(Duration(seconds: state.remainingSec));
+      _pomoPeriodEnd = end;
+      _pomoPeriodStart = end.subtract(Duration(seconds: totalSec));
+    } else {
+      _pomoPeriodStart = null;
+      _pomoPeriodEnd = null;
+    }
+  }
+
+  void _syncLiveActivity() {
+    if (!LiveActivityService.supported) return;
+    final session = _session;
+    if (!widget.store.preferences.liveActivity ||
+        _planPaused ||
+        _card == null ||
+        session == null ||
+        session.queue.isEmpty) {
+      unawaited(LiveActivityService.clear('study'));
+      return;
+    }
+    final completed = session.started;
+    final total = session.firstPassTotal;
+    final remaining = session.queue.length;
+    final progress = total > 0 ? (completed / total).clamp(0.0, 1.0) : 0.0;
+    final stageLabel = switch (session.queue.first.stage) {
+      'new' => '新学',
+      'relearn' => '巩固',
+      _ => '复习',
+    };
+    final title = _deck?.name ?? '每日学习';
+    final enabled = widget.store.preferences.liveActivity;
+
+    if (_handsFree) {
+      final thinkEnd = _handsFreeThinkEnd;
+      final hasThinkTimer =
+          thinkEnd != null && thinkEnd.isAfter(DateTime.now());
+      final subtitle = hasThinkTimer
+          ? '回忆思考中 · 剩余 $remaining 张'
+          : (_handsFreeStage.isNotEmpty
+                ? _handsFreeStage
+                : '$stageLabel中 · 剩余 $remaining 张');
+      unawaited(
+        LiveActivityService.update(
+          'study',
+          LiveActivityPayload(
+            mode: LiveActivityMode.handsFree,
+            title: title,
+            subtitle: subtitle,
+            badge: '听觉背诵',
+            completed: completed,
+            total: total,
+            remaining: remaining,
+            progress: progress,
+            timerStartEpochMs: hasThinkTimer
+                ? thinkEnd
+                      .subtract(Duration(seconds: _handsFreeThinkSeconds))
+                      .millisecondsSinceEpoch
+                : (_pomoEnabled && !_pomoPaused
+                      ? _pomoPeriodStart?.millisecondsSinceEpoch
+                      : null),
+            timerEndEpochMs: hasThinkTimer
+                ? thinkEnd.millisecondsSinceEpoch
+                : (_pomoEnabled && !_pomoPaused
+                      ? _pomoPeriodEnd?.millisecondsSinceEpoch
+                      : null),
+            countsDown: hasThinkTimer || (_pomoEnabled && !_pomoPaused),
+            deepLink: 'mecard://study',
+          ),
+          enabled: enabled,
+        ),
+      );
+      return;
+    }
+
+    if (_pomoEnabled) {
+      final state = _pomoState.value;
+      unawaited(
+        LiveActivityService.update(
+          'study',
+          LiveActivityPayload(
+            mode: state.isBreak
+                ? LiveActivityMode.pomodoroBreak
+                : LiveActivityMode.pomodoroFocus,
+            title: title,
+            subtitle: _pomoPaused
+                ? '计时已暂停 · $stageLabel剩余 $remaining 张'
+                : (state.isBreak
+                      ? '放松片刻 · 今日已完成 ${session.completed} 张'
+                      : '$stageLabel中 · 剩余 $remaining 张'),
+            badge: state.isBreak ? '短暂休息' : '番茄专注',
+            completed: completed,
+            total: total,
+            remaining: remaining,
+            progress: progress,
+            timerStartEpochMs: !_pomoPaused
+                ? _pomoPeriodStart?.millisecondsSinceEpoch
+                : null,
+            timerEndEpochMs: !_pomoPaused
+                ? _pomoPeriodEnd?.millisecondsSinceEpoch
+                : null,
+            countsDown: !_pomoPaused,
+            paused: _pomoPaused,
+            pausedClockText: _pomoPaused
+                ? _formatClock(state.remainingSec)
+                : null,
+            deepLink: 'mecard://study',
+          ),
+          enabled: enabled,
+        ),
+      );
+      return;
+    }
+
+    unawaited(
+      LiveActivityService.update(
+        'study',
+        LiveActivityPayload(
+          mode: LiveActivityMode.study,
+          title: title,
+          subtitle: '今日已完成 ${session.completed} 张 · 剩余 $remaining 张',
+          badge: '$stageLabel中',
+          completed: completed,
+          total: total,
+          remaining: remaining,
+          progress: progress,
+          deepLink: 'mecard://study',
+        ),
+        enabled: enabled,
+      ),
+    );
+  }
+
   void _stopHandsFree({bool keepEnabled = false}) {
     _handsFreeRunId++;
+    _handsFreeThinkEnd = null;
     CardSpeechController.instance.stop(owner: _handsFreeSpeechOwner);
     if (!keepEnabled && _handsFree && mounted) {
       setState(() {
@@ -272,6 +415,7 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
     } else if (mounted && _handsFreeStage.isNotEmpty) {
       setState(() => _handsFreeStage = '');
     }
+    _syncLiveActivity();
   }
 
   String _cleanSpeechText(String raw) => raw
@@ -290,9 +434,11 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
 
     if (qText.isEmpty) {
       setState(() => _handsFreeStage = '题面无可朗读文字，请手动学习');
+      _syncLiveActivity();
       return;
     }
     setState(() => _handsFreeStage = '正在朗读题面…');
+    _syncLiveActivity();
     final questionPlayed = await CardSpeechController.instance.playClip(
       _handsFreeSpeechOwner,
       'hf-q-${card.id}',
@@ -305,10 +451,15 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
     if (!mounted || runId != _handsFreeRunId || !_handsFree) return;
     if (!questionPlayed) {
       setState(() => _handsFreeStage = '题面朗读未完成，请手动学习');
+      _syncLiveActivity();
       return;
     }
 
     if (!_revealed) {
+      _handsFreeThinkEnd = DateTime.now().add(
+        Duration(seconds: _handsFreeThinkSeconds),
+      );
+      _syncLiveActivity();
       for (var remain = _handsFreeThinkSeconds; remain > 0; remain--) {
         if (!mounted || runId != _handsFreeRunId || !_handsFree || _revealed) {
           break;
@@ -316,6 +467,7 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
         setState(() => _handsFreeStage = '回忆思考 ${remain}s…');
         await Future<void>.delayed(const Duration(seconds: 1));
       }
+      _handsFreeThinkEnd = null;
       if (!mounted || runId != _handsFreeRunId || !_handsFree) return;
       if (!_revealed && !_hasChoices && !_hasMatches) {
         _reveal();
@@ -324,13 +476,16 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
 
     if (!_revealed) {
       setState(() => _handsFreeStage = '请完成题目并手动评分');
+      _syncLiveActivity();
       return;
     }
     if (aText.isEmpty) {
       setState(() => _handsFreeStage = '答案无可朗读文字，请手动评分');
+      _syncLiveActivity();
       return;
     }
     setState(() => _handsFreeStage = '正在朗读答案…');
+    _syncLiveActivity();
     final answerPlayed = await CardSpeechController.instance.playClip(
       _handsFreeSpeechOwner,
       'hf-a-${card.id}',
@@ -343,16 +498,19 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
     if (!mounted || runId != _handsFreeRunId || !_handsFree) return;
     if (!answerPlayed) {
       setState(() => _handsFreeStage = '答案朗读未完成，请手动评分');
+      _syncLiveActivity();
       return;
     }
 
     if (_handsFreeAutoAdvance && _revealed && !_busy) {
       if (mounted) setState(() => _handsFreeStage = '即将进入下一张…');
+      _syncLiveActivity();
       await Future<void>.delayed(const Duration(milliseconds: 1800));
       if (!mounted || runId != _handsFreeRunId || !_handsFree || _busy) return;
       await _grade(RecallGrade.know);
     } else if (mounted && runId == _handsFreeRunId) {
       setState(() => _handsFreeStage = '已播完，请手动评分');
+      _syncLiveActivity();
     }
   }
 
@@ -472,7 +630,9 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
                     _pomoState.value = (remainingSec: 25 * 60, isBreak: false);
                   }
                 });
+                _syncPomoWindow();
                 _syncTickTimer();
+                _syncLiveActivity();
                 if (handsFree && !wasHandsFree) {
                   unawaited(_runHandsFreeCycle());
                 } else if (!handsFree && wasHandsFree) {
@@ -499,8 +659,25 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      if (_pomoEnabled && !_pomoPaused && _pomoPeriodEnd != null) {
+        final left = _pomoPeriodEnd!.difference(DateTime.now()).inSeconds;
+        if (left > 0) {
+          _pomoState.value = (
+            remainingSec: left,
+            isBreak: _pomoState.value.isBreak,
+          );
+        } else {
+          final nextBreak = !_pomoState.value.isBreak;
+          _pomoState.value = (
+            remainingSec: nextBreak ? 5 * 60 : 25 * 60,
+            isBreak: nextBreak,
+          );
+          _syncPomoWindow();
+        }
+      }
       if (!_planPaused && _card != null) _watch.start();
       _syncTickTimer();
+      _syncLiveActivity();
       if (_session?.day != widget.store.studyDayKey(DateTime.now())) _load();
     } else {
       _watch.stop();
@@ -573,6 +750,7 @@ class _StudyPageState extends State<_StudyPage> with WidgetsBindingObserver {
         _cardElapsedSec.value = 0;
         if (!paused && card != null) _watch.start();
         _syncTickTimer();
+        _syncLiveActivity();
         if (_handsFree && !paused && card != null) {
           unawaited(_runHandsFreeCycle());
         } else {

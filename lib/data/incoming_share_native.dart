@@ -35,7 +35,7 @@ IncomingSharePayload? _parsePayload(Map<dynamic, dynamic>? raw) {
 }
 
 void _ensureListener() {
-  if (_listening || !Platform.isAndroid) return;
+  if (_listening || (!Platform.isAndroid && !Platform.isIOS)) return;
   _listening = true;
   _shareChannel.setMethodCallHandler((call) async {
     if (call.method == 'onShare' && call.arguments is Map) {
@@ -51,7 +51,7 @@ Stream<IncomingSharePayload> get incomingShareStream {
 }
 
 Future<IncomingSharePayload?> takeInitialShare() async {
-  if (!Platform.isAndroid) return null;
+  if (!Platform.isAndroid && !Platform.isIOS) return null;
   _ensureListener();
   try {
     final raw = await _shareChannel.invokeMapMethod<String, dynamic>(

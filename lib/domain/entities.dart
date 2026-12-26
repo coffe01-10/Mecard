@@ -1126,6 +1126,7 @@ class Preferences {
     this.studyReminder = false,
     this.reminderHour = 20,
     this.reminderMinute = 0,
+    this.liveActivity = true,
     this.practiceLimit = 20,
     this.practiceShuffle = true,
     this.dayStartHour = 4,
@@ -1179,6 +1180,9 @@ class Preferences {
   bool studyHaptics, showStudyProgress, showRecallHint;
   bool studyReminder;
   int reminderHour, reminderMinute;
+
+  /// iOS 灵动岛与锁屏实时活动开关（默认开启，非 iOS 平台忽略）。
+  bool liveActivity;
   int practiceLimit;
   bool practiceShuffle;
 
@@ -1242,6 +1246,7 @@ class Preferences {
     'studyReminder': studyReminder,
     'reminderHour': reminderHour,
     'reminderMinute': reminderMinute,
+    'liveActivity': liveActivity,
     'practiceLimit': practiceLimit,
     'practiceShuffle': practiceShuffle,
     'dayStartHour': dayStartHour,
@@ -1298,6 +1303,7 @@ class Preferences {
     studyReminder: j['studyReminder'] ?? false,
     reminderHour: j['reminderHour'] ?? 20,
     reminderMinute: j['reminderMinute'] ?? 0,
+    liveActivity: j['liveActivity'] ?? true,
     practiceLimit: j['practiceLimit'] ?? 20,
     practiceShuffle: j['practiceShuffle'] ?? true,
     dayStartHour: j['dayStartHour'] ?? 4,
