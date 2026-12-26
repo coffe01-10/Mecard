@@ -1,0 +1,60 @@
+name: iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios-unsigned:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.7'
+          cache: true
+
+      - name: Install Dart dependencies
+        run: flutter pub get
+
+      - name: Build unsigned iOS Release app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+).*/\1/p' pubspec.yaml)
+          BUILD_NUM=$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+).*/\2/p' pubspec.yaml)
+          IPA_NAME="mecard-${VERSION}+${BUILD_NUM}-ios-unsigned.ipa"
+          STAGE_DIR="build/ios/unsigned_stage"
+
+          rm -rf "$STAGE_DIR" build/ios/*.ipa build/ios/*.sha256
+          mkdir -p "$STAGE_DIR/Payload"
+          cp -R "build/ios/iphoneos/Runner.app" "$STAGE_DIR/Payload/Runner.app"
+
+          echo "Embedded Frameworks:"
+          ls -la "$STAGE_DIR/Payload/Runner.app/Frameworks" || true
+
+          (cd "$STAGE_DIR" && zip -r -y "../$IPA_NAME" Payload)
+          rm -rf "$STAGE_DIR"
+
+          ls -lh "build/ios/$IPA_NAME"
+          (cd build/ios && shasum -a 256 "$IPA_NAME" > "$IPA_NAME.sha256")
+          cat "build/ios/$IPA_NAME.sha256"
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mecard-ios-unsigned-ipa
+          path: |
+            build/ios/*.ipa
+            build/ios/*.sha256
+          retention-days: 30
+          if-no-files-found: error
