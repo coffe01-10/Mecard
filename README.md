@@ -115,6 +115,8 @@ Windows 路径包含空格或中文时，改用仓库里的脚本（会自动建
 
 常规手机装 `arm64-v8a` 即可。本地签正式 Release 包需要在 `android/key.properties` 配置 keystore；缺省时保持未签名，不回退使用 debug 密钥。如果要打包分架构 APK 和 `latest.json` 放到自己的服务器或 NAS，运行 `./tool/package_release.ps1`，见[自托管更新](docs/self_hosted_updates.md)。
 
+iOS 版通过 [ios-unsigned.yml](.github/workflows/ios-unsigned.yml) 构建未签名 IPA。推送与 `pubspec.yaml` 版本一致的标签（如 `v1.0.25`）后，工作流会自动创建 GitHub Release 并上传 IPA 与 SHA-256 校验文件；该标签已有 Release 时只追加附件。手动运行工作流只生成构建产物。
+
 ### 3. 本地运行与 Web 预览
 
 开发调试：
