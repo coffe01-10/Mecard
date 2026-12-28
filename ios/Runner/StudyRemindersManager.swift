@@ -1,5 +1,4 @@
 import Foundation
-import SQLite3
 import UIKit
 import UserNotifications
 #if canImport(WidgetKit)
@@ -17,7 +16,7 @@ final class StudyRemindersManager {
   private static let previewReminderIdentifier = "mecard_preview_study_reminder"
   private static let scheduledAsNewSql = "COALESCE(json_extract(payload,'$.scheduledAsNew'),0)=1"
   private static let notBuriedSql = "COALESCE(json_extract(payload,'$.buriedUntilMs'),0)<=?"
-  private static let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+  private static let sqliteTransient = UnsafeMutableRawPointer(bitPattern: -1)
 
   private let workerQueue = DispatchQueue(label: "dev.mecard.study_reminders", qos: .utility)
 
@@ -156,73 +155,23 @@ final class StudyRemindersManager {
   // MARK: - SQLite 只读统计（与 Android StudyReminders.kt 同口径）
 
   private func withReadableDatabase<T>(_ block: (OpaquePointer) -> T) -> T? {
-    guard let path = UserDefaults.standard.string(forKey: Self.dbPathKey),
+    guard BundledSqlite.shared != nil,
+          let path = UserDefaults.standard.string(forKey: Self.dbPathKey),
           !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       return nil
     }
-    let fm = FileManager.default
     var isDir: ObjCBool = false
-    guard fm.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else {
+    guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else {
       return nil
     }
 
-    let walPath = "\(path)-wal"
-    let shmPath = "\(path)-shm"
-    let walAttrs = try? fm.attributesOfItem(atPath: walPath)
-    let walSize = (walAttrs?[.size] as? NSNumber)?.int64Value ?? 0
-    let needsSnapshotFirst = fm.fileExists(atPath: walPath) && walSize > 0 && !fm.fileExists(atPath: shmPath)
-
-    if !needsSnapshotFirst {
-      var db: OpaquePointer?
-      if sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK,
-         let handle = db {
-        defer { sqlite3_close(handle) }
-        return block(handle)
-      } else if let handle = db {
-        sqlite3_close(handle)
-      }
-      if !fm.fileExists(atPath: walPath) {
-        return nil
-      }
-    }
-
-    // 含未合并 WAL 时复制到临时目录，仅在副本上 checkpoint 后只读查询，绝不修改主库。
-    let snapshotDir = fm.temporaryDirectory.appendingPathComponent("reminder_snapshot_\(UUID().uuidString)")
-    defer { try? fm.removeItem(at: snapshotDir) }
-    do {
-      try fm.createDirectory(at: snapshotDir, withIntermediateDirectories: true)
-      let dbName = URL(fileURLWithPath: path).lastPathComponent
-      let snapshotDb = snapshotDir.appendingPathComponent(dbName)
-      try fm.copyItem(atPath: path, toPath: snapshotDb.path)
-      if fm.fileExists(atPath: walPath) {
-        try fm.copyItem(atPath: walPath, toPath: "\(snapshotDb.path)-wal")
-      }
-      if fm.fileExists(atPath: shmPath) {
-        try fm.copyItem(atPath: shmPath, toPath: "\(snapshotDb.path)-shm")
-      }
-
-      if fm.fileExists(atPath: walPath) {
-        var rwDb: OpaquePointer?
-        if sqlite3_open_v2(snapshotDb.path, &rwDb, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK,
-           let handle = rwDb {
-          sqlite3_exec(handle, "PRAGMA wal_checkpoint(TRUNCATE)", nil, nil, nil)
-          sqlite3_close(handle)
-        } else if let handle = rwDb {
-          sqlite3_close(handle)
-        }
-      }
-
-      var roDb: OpaquePointer?
-      guard sqlite3_open_v2(snapshotDb.path, &roDb, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK,
-            let handle = roDb else {
-        if let handle = roDb { sqlite3_close(handle) }
-        return nil
-      }
-      defer { sqlite3_close(handle) }
-      return block(handle)
-    } catch {
-      return nil
-    }
+    var db: OpaquePointer?
+    let status = sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil)
+    guard let handle = db else { return nil }
+    defer { sqlite3_close(handle) }
+    guard status == SQLITE_OK else { return nil }
+    BundledSqlite.shared?.busyTimeout.map { _ = $0(handle, 2000) }
+    return block(handle)
   }
 
   private func readSettingJson(_ db: OpaquePointer, key: String) -> [String: Any]? {
@@ -607,4 +556,132 @@ final class StudyRemindersManager {
       )
     } ?? .empty
   }
+}
+
+// MARK: - 复用 Dart 侧内置的 SQLite
+
+/// 同一进程内不能用两份 SQLite 打开同一个数据库：系统 libsqlite3 关闭连接时会释放
+/// Dart 内置 SQLite 持有的文件锁并截断 WAL 共享内存，导致 Dart 侧 SIGBUS 崩溃。
+/// 因此这里按 Flutter 原生资源清单加载与 Dart 相同的 SQLite 动态库。
+private final class BundledSqlite {
+  typealias Open = @convention(c) (UnsafePointer<CChar>?, UnsafeMutablePointer<OpaquePointer?>?, Int32, UnsafePointer<CChar>?) -> Int32
+  typealias Close = @convention(c) (OpaquePointer?) -> Int32
+  typealias Prepare = @convention(c) (OpaquePointer?, UnsafePointer<CChar>?, Int32, UnsafeMutablePointer<OpaquePointer?>?, UnsafeMutablePointer<UnsafePointer<CChar>?>?) -> Int32
+  typealias Statement = @convention(c) (OpaquePointer?) -> Int32
+  typealias BindText = @convention(c) (OpaquePointer?, Int32, UnsafePointer<CChar>?, Int32, UnsafeMutableRawPointer?) -> Int32
+  typealias BindInt64 = @convention(c) (OpaquePointer?, Int32, Int64) -> Int32
+  typealias ColumnText = @convention(c) (OpaquePointer?, Int32) -> UnsafePointer<UInt8>?
+  typealias ColumnType = @convention(c) (OpaquePointer?, Int32) -> Int32
+  typealias ColumnInt64 = @convention(c) (OpaquePointer?, Int32) -> Int64
+  typealias BusyTimeout = @convention(c) (OpaquePointer?, Int32) -> Int32
+
+  static let shared = BundledSqlite()
+
+  let open: Open
+  let close: Close
+  let prepare: Prepare
+  let finalize: Statement
+  let step: Statement
+  let bindText: BindText
+  let bindInt64: BindInt64
+  let columnText: ColumnText
+  let columnType: ColumnType
+  let columnInt64: ColumnInt64
+  let busyTimeout: BusyTimeout?
+
+  private init?() {
+    guard let library = Self.loadLibrary() else { return nil }
+    func symbol<T>(_ name: String, _ type: T.Type) -> T? {
+      dlsym(library, name).map { unsafeBitCast($0, to: type) }
+    }
+    guard let open = symbol("sqlite3_open_v2", Open.self),
+          let close = symbol("sqlite3_close_v2", Close.self),
+          let prepare = symbol("sqlite3_prepare_v2", Prepare.self),
+          let finalize = symbol("sqlite3_finalize", Statement.self),
+          let step = symbol("sqlite3_step", Statement.self),
+          let bindText = symbol("sqlite3_bind_text", BindText.self),
+          let bindInt64 = symbol("sqlite3_bind_int64", BindInt64.self),
+          let columnText = symbol("sqlite3_column_text", ColumnText.self),
+          let columnType = symbol("sqlite3_column_type", ColumnType.self),
+          let columnInt64 = symbol("sqlite3_column_int64", ColumnInt64.self) else {
+      return nil
+    }
+    self.open = open
+    self.close = close
+    self.prepare = prepare
+    self.finalize = finalize
+    self.step = step
+    self.bindText = bindText
+    self.bindInt64 = bindInt64
+    self.columnText = columnText
+    self.columnType = columnType
+    self.columnInt64 = columnInt64
+    busyTimeout = symbol("sqlite3_busy_timeout", BusyTimeout.self)
+  }
+
+  private static func loadLibrary() -> UnsafeMutableRawPointer? {
+    guard let frameworks = Bundle.main.privateFrameworksURL else { return nil }
+    let manifestUrl = frameworks.appendingPathComponent(
+      "App.framework/flutter_assets/NativeAssetsManifest.json"
+    )
+    guard let data = try? Data(contentsOf: manifestUrl),
+          let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let targets = manifest["native-assets"] as? [String: [String: [String]]] else {
+      return nil
+    }
+    for assets in targets.values {
+      guard let entry = assets["package:sqlite3/src/ffi/libsqlite3.g.dart"],
+            entry.count == 2, entry[0] == "absolute" else { continue }
+      let path = frameworks.appendingPathComponent(entry[1]).path
+      if let library = dlopen(path, RTLD_NOW | RTLD_LOCAL) { return library }
+    }
+    return nil
+  }
+}
+
+private let SQLITE_OK: Int32 = 0
+private let SQLITE_ROW: Int32 = 100
+private let SQLITE_NULL: Int32 = 5
+private let SQLITE_OPEN_READONLY: Int32 = 0x0000_0001
+private let SQLITE_OPEN_NOMUTEX: Int32 = 0x0000_8000
+
+// 以下包装只在 withReadableDatabase 确认 BundledSqlite.shared 可用后调用。
+private var sqlite: BundledSqlite { BundledSqlite.shared! }
+
+private func sqlite3_open_v2(_ path: String, _ db: inout OpaquePointer?, _ flags: Int32, _ vfs: UnsafePointer<CChar>?) -> Int32 {
+  sqlite.open(path, &db, flags, vfs)
+}
+
+@discardableResult
+private func sqlite3_close(_ db: OpaquePointer) -> Int32 { sqlite.close(db) }
+
+private func sqlite3_prepare_v2(_ db: OpaquePointer, _ sql: String, _ length: Int32, _ stmt: inout OpaquePointer?, _ tail: UnsafeMutablePointer<UnsafePointer<CChar>?>?) -> Int32 {
+  sqlite.prepare(db, sql, length, &stmt, tail)
+}
+
+@discardableResult
+private func sqlite3_finalize(_ stmt: OpaquePointer) -> Int32 { sqlite.finalize(stmt) }
+
+private func sqlite3_step(_ stmt: OpaquePointer) -> Int32 { sqlite.step(stmt) }
+
+@discardableResult
+private func sqlite3_bind_text(_ stmt: OpaquePointer, _ index: Int32, _ text: UnsafePointer<CChar>?, _ length: Int32, _ destructor: UnsafeMutableRawPointer?) -> Int32 {
+  sqlite.bindText(stmt, index, text, length, destructor)
+}
+
+@discardableResult
+private func sqlite3_bind_int64(_ stmt: OpaquePointer, _ index: Int32, _ value: Int64) -> Int32 {
+  sqlite.bindInt64(stmt, index, value)
+}
+
+private func sqlite3_column_text(_ stmt: OpaquePointer, _ index: Int32) -> UnsafePointer<UInt8>? {
+  sqlite.columnText(stmt, index)
+}
+
+private func sqlite3_column_type(_ stmt: OpaquePointer, _ index: Int32) -> Int32 {
+  sqlite.columnType(stmt, index)
+}
+
+private func sqlite3_column_int64(_ stmt: OpaquePointer, _ index: Int32) -> Int64 {
+  sqlite.columnInt64(stmt, index)
 }
