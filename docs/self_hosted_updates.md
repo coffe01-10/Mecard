@@ -13,7 +13,7 @@ Mecard 支持通过任意静态目录托管 `latest.json` 与分架构 APK，在
 
 每次发版前同步更新以下两处（Android 覆盖安装必须递增 `+` 后面的构建号）：
 
-1. `pubspec.yaml` 中的 `version`（例如当前版本 `version: 1.0.24+25`）；
+1. `pubspec.yaml` 中的 `version`（例如当前版本 `version: 1.0.25+26`）；
 2. `lib/storage_names.dart` 中的 `appVersion`、`appDisplayVersion` 与 `appBuild`。
 
 ---
