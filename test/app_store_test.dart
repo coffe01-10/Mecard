@@ -23,6 +23,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late AppStore store;
   final now = DateTime(2026, 10, 21, 9);
+  // 按日历日推进，避免夏令时切换造成一小时偏差。
+  DateTime addDays(DateTime at, int days) =>
+      DateTime(at.year, at.month, at.day + days, at.hour, at.minute);
   setUp(() async {
     store = AppStore(
       AppDatabase(NativeDatabase.memory()),
@@ -111,7 +114,7 @@ void main() {
         await store.prepareSession(at: now);
         await store.grade(grade, elapsedMs: 1, at: now);
         final c = (await store.card(grade.name))!;
-        expect(c.dueAt, now.add(Duration(days: forecasts[grade]!)));
+        expect(c.dueAt, addDays(now, forecasts[grade]!));
       }
       final trained = (await store.card(RecallGrade.know.name))!;
       final later = now.add(const Duration(days: 9));
@@ -125,7 +128,7 @@ void main() {
       await store.grade(RecallGrade.vague, elapsedMs: 1, at: later);
       expect(
         (await store.card(trained.id))!.dueAt,
-        later.add(Duration(days: next[RecallGrade.vague]!)),
+        addDays(later, next[RecallGrade.vague]!),
       );
     }
 
