@@ -117,6 +117,8 @@ On Windows paths with spaces or non-ASCII characters, use the helper script (cre
 
 Most phones use `arm64-v8a`. Put your release keystore config in `android/key.properties` for signed builds; without it, release APKs remain unsigned rather than falling back to debug keys. To package split APKs with a `latest.json` feed for your own server or NAS, run `./tool/package_release.ps1` (see [docs/self_hosted_updates.md](docs/self_hosted_updates.md)).
 
+The iOS app is built as an unsigned IPA by [ios-unsigned.yml](.github/workflows/ios-unsigned.yml). Pushing a tag that matches the `pubspec.yaml` version (for example `v1.0.25`) creates a GitHub Release with the IPA and its SHA-256 file, or appends them when that release already exists. Manual runs only produce build artifacts.
+
 ### 3. Local run and Web preview
 
 Development server:

@@ -17,6 +17,6 @@ String profileRecoveryFileName(String? profileId) => isDefaultProfile(profileId)
     ? recoveryBackupFileName
     : 'mecard_profile_${profileId}_recovery_before_restore.zip';
 
-const appVersion = '1.0.24';
-const appDisplayVersion = '1.24';
-const appBuild = '25';
+const appVersion = '1.0.25';
+const appDisplayVersion = '1.25';
+const appBuild = '26';
