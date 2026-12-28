@@ -319,7 +319,8 @@ void main() {
       if (await credDir.exists()) await credDir.delete(recursive: true);
     });
     final stored = await SecureCredentials.write('test_webdav_pw', 'p@ss#1234');
-    expect(stored, isTrue);
+    // Linux CI 等环境可能没有可用的 Secret Service，此时凭据仅驻留内存。
+    if (!Platform.isLinux) expect(stored, isTrue);
     expect(await SecureCredentials.read('test_webdav_pw'), 'p@ss#1234');
     if (Platform.isWindows) {
       final files = credDir.listSync().whereType<File>().toList();
