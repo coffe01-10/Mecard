@@ -38,204 +38,129 @@ class _AboutPage extends StatelessWidget {
     ),
   );
 
-  String _updateSourceSummary(String configured) {
-    final custom = configured.trim();
-    if (custom.isNotEmpty) {
-      final uri = Uri.tryParse(custom);
-      if (uri != null && uri.host.isNotEmpty) {
-        return uri.hasPort ? '${uri.host}:${uri.port}' : uri.host;
-      }
-      return custom;
-    }
-    if (defaultUpdateManifestUrl.trim().isNotEmpty) return '默认更新源';
-    return '未配置（离线模式）';
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return ListenableBuilder(
-      listenable: store,
-      builder: (context, _) => _SettingsDetail(
-        title: '关于',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-              child: Column(
-                children: [
-                  const _BrandMark(size: 96),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Mecard',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -.5,
+    return _SettingsDetail(
+      title: '关于',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+            child: Column(
+              children: [
+                const _BrandMark(size: 96),
+                const SizedBox(height: 20),
+                const Text(
+                  'Mecard',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.5,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _AboutPill(
+                      label: 'v$appDisplayVersion',
+                      background: colors.primary,
+                      foreground: colors.onPrimary,
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _AboutPill(
-                        label: 'v$appDisplayVersion',
-                        background: colors.primary,
-                        foreground: colors.onPrimary,
-                      ),
-                      _AboutPill(
-                        label: 'MIT',
-                        background: colors.brightness == Brightness.dark
-                            ? colors.surfaceContainerHigh
-                            : colors.surfaceContainerLowest,
-                        foreground: colors.onSurfaceVariant,
-                        onTap: () => _licenses(context),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    '离线优先的开源记忆卡片。\n编写、回忆、复习，让知识慢慢积累。',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 15,
-                      height: 1.5,
-                      color: colors.onSurfaceVariant,
+                    _AboutPill(
+                      label: 'MIT',
+                      background: colors.brightness == Brightness.dark
+                          ? colors.surfaceContainerHigh
+                          : colors.surfaceContainerLowest,
+                      foreground: colors.onSurfaceVariant,
+                      onTap: () => _licenses(context),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '离线优先的开源记忆卡片。\n编写、回忆、复习，让知识慢慢积累。',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.5,
+                    color: colors.onSurfaceVariant,
                   ),
-                  const SizedBox(height: 20),
-                  _GlassGroup(
-                    pill: true,
-                    child: TextButton.icon(
-                      style:
-                          TextButton.styleFrom(
-                            foregroundColor: colors.onSurface,
-                            minimumSize: const Size(156, 48),
-                            visualDensity: VisualDensity.standard,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 12,
-                            ),
-                          ).merge(
-                            LiquidGlassScope.of(context)
-                                ? ElasticPress.buttonStyle
-                                : null,
+                ),
+                const SizedBox(height: 20),
+                _GlassGroup(
+                  pill: true,
+                  child: TextButton.icon(
+                    style:
+                        TextButton.styleFrom(
+                          foregroundColor: colors.onSurface,
+                          minimumSize: const Size(156, 48),
+                          visualDensity: VisualDensity.standard,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 12,
                           ),
-                      onPressed: () => showGlassDialog<void>(
-                        context: context,
-                        builder: (_) => _UpdateDialog(store: store),
-                      ),
-                      icon: const Icon(Icons.sync_rounded, size: 20),
-                      label: const Text(
-                        '检查更新',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                        ).merge(
+                          LiquidGlassScope.of(context)
+                              ? ElasticPress.buttonStyle
+                              : null,
                         ),
+                    onPressed: () => showGlassDialog<void>(
+                      context: context,
+                      builder: (_) => const _UpdateDialog(),
+                    ),
+                    icon: const Icon(Icons.sync_rounded, size: 20),
+                    label: const Text(
+                      '检查更新',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-              child: Text(
-                '更多',
-                style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
-              ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+            child: Text(
+              '更多',
+              style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
             ),
-            _AppearanceCard(
-              child: Column(
-                children: [
-                  Material(
-                    color: Colors.transparent,
-                    surfaceTintColor: Colors.transparent,
-                    shape: const RoundedSuperellipseBorder(
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(24),
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      leading: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: ShapeDecoration(
-                          color: colors.brightness == Brightness.dark
-                              ? colors.surfaceContainerHighest.withValues(
-                                  alpha: .72,
-                                )
-                              : colors.surfaceContainerHigh,
-                          shape: RoundedSuperellipseBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        child: Icon(
-                          Icons.cloud_download_outlined,
-                          size: 20,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      title: const Text('更新源'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 132),
-                            child: Text(
-                              _updateSourceSummary(
-                                store.preferences.updateManifestUrl,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.end,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.chevron_right_rounded, size: 20),
-                        ],
-                      ),
-                      onTap: () => _editUpdateSource(context, store),
-                    ),
+          ),
+          _AppearanceCard(
+            child: Column(
+              children: [
+                _AboutEntry(
+                  icon: Icons.verified_user_outlined,
+                  title: '协议与政策',
+                  radius: const BorderRadius.vertical(top: Radius.circular(24)),
+                  page: const _PoliciesPage(),
+                ),
+                const Divider(height: 1, indent: 72, endIndent: 16),
+                _AboutEntry(
+                  icon: Icons.balance_rounded,
+                  title: '开源许可',
+                  radius: const BorderRadius.vertical(
+                    bottom: Radius.circular(24),
                   ),
-                  const Divider(height: 1, indent: 72, endIndent: 16),
-                  _AboutEntry(
-                    icon: Icons.verified_user_outlined,
-                    title: '协议与政策',
-                    page: const _PoliciesPage(),
+                  page: const LicensePage(
+                    applicationName: 'Mecard',
+                    applicationVersion: appDisplayVersion,
                   ),
-                  const Divider(height: 1, indent: 72, endIndent: 16),
-                  _AboutEntry(
-                    icon: Icons.balance_rounded,
-                    title: '开源许可',
-                    radius: const BorderRadius.vertical(
-                      bottom: Radius.circular(24),
-                    ),
-                    page: const LicensePage(
-                      applicationName: 'Mecard',
-                      applicationVersion: appDisplayVersion,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -346,148 +271,6 @@ Widget _supportTile(
   onTap: onTap,
 );
 
-Future<bool> _editUpdateSource(BuildContext context, AppStore store) async {
-  final saved = await showGlassDialog<bool>(
-    context: context,
-    builder: (_) => _UpdateSourceDialog(store: store),
-  );
-  return saved ?? false;
-}
-
-class _UpdateSourceDialog extends StatefulWidget {
-  const _UpdateSourceDialog({required this.store});
-  final AppStore store;
-
-  @override
-  State<_UpdateSourceDialog> createState() => _UpdateSourceDialogState();
-}
-
-class _UpdateSourceDialogState extends State<_UpdateSourceDialog> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.store.preferences.updateManifestUrl,
-  );
-  String? _error;
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (_saving) return;
-    final raw = _controller.text.trim();
-    if (raw.isNotEmpty) {
-      try {
-        normalizeUpdateManifestUri(raw);
-      } on FormatException catch (e) {
-        setState(() => _error = e.message);
-        return;
-      }
-    }
-    setState(() => _saving = true);
-    try {
-      widget.store.updatePreferences((p) => p.updateManifestUrl = raw);
-      await widget.store.savePreferences();
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _saving = false;
-          _error = '$e';
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final glass = LiquidGlassScope.of(context);
-    return GlassAlertDialog(
-      title: const Text('更新源'),
-      content: SizedBox(
-        width: 288,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '填写自有服务器、VPS 或 NAS 的静态目录地址（自动读取 latest.json），留空则保持离线不联网。',
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.5,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 12),
-              AppFormField(
-                inlineLabel: true,
-                TextField(
-                  controller: _controller,
-                  autofocus: true,
-                  enabled: !_saving,
-                  keyboardType: TextInputType.url,
-                  contextMenuBuilder: glassTextContextMenuBuilder,
-                  decoration: InputDecoration(
-                    hintText: 'https://example.com/mecard',
-                    errorText: _error,
-                  ),
-                  onChanged: (_) {
-                    if (_error != null) setState(() => _error = null);
-                  },
-                  onSubmitted: (_) => _save(),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.tonal(
-                onPressed: _saving ? null : () => Navigator.pop(context, false),
-                style: FilledButton.styleFrom(
-                  shape: const StadiumBorder(),
-                  minimumSize: const Size(0, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  backgroundColor: glass ? glassFillOf(colors) : null,
-                  foregroundColor: colors.onSurface,
-                ).merge(glass ? ElasticPress.buttonStyle : null),
-                child: const Text(
-                  '取消',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: FilledButton(
-                onPressed: _saving ? null : _save,
-                style: FilledButton.styleFrom(
-                  shape: const StadiumBorder(),
-                  minimumSize: const Size(0, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ).merge(glass ? ElasticPress.buttonStyle : null),
-                child: const Text(
-                  '保存',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
 enum _UpdatePhase {
   unconfigured,
   checking,
@@ -500,8 +283,7 @@ enum _UpdatePhase {
 }
 
 class _UpdateDialog extends StatefulWidget {
-  const _UpdateDialog({required this.store});
-  final AppStore store;
+  const _UpdateDialog();
 
   @override
   State<_UpdateDialog> createState() => _UpdateDialogState();
@@ -519,8 +301,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
 
   AppUpdateService get _service => AppUpdateService.instance;
 
-  String get _effectiveUrl =>
-      AppUpdateService.effectiveUrl(widget.store.preferences.updateManifestUrl);
+  String get _effectiveUrl => AppUpdateService.effectiveUrl();
 
   @override
   void initState() {
@@ -661,16 +442,6 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     }
   }
 
-  Future<void> _configureSource() async {
-    final saved = await _editUpdateSource(context, widget.store);
-    if (!mounted || !saved) return;
-    if (_effectiveUrl.isNotEmpty) {
-      await _check();
-    } else {
-      setState(() => _phase = _UpdatePhase.unconfigured);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -705,7 +476,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           Text('当前版本 v$appDisplayVersion', style: const TextStyle(height: 1.6)),
           const SizedBox(height: 8),
           Text(
-            '尚未配置更新源，离线模式下不发起网络请求。填写自有服务器、VPS 或 NAS 的静态目录地址后即可应用内检查并下载更新。',
+            '当前构建未内置在线更新源，保持纯离线运行。',
             style: TextStyle(
               fontSize: 12,
               height: 1.6,
@@ -866,14 +637,6 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     final List<Widget> buttons = switch (_phase) {
       _UpdatePhase.unconfigured => [
         Expanded(
-          child: FilledButton.tonal(
-            onPressed: _configureSource,
-            style: tonalStyle,
-            child: buttonLabel('配置更新源'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
           child: FilledButton(
             onPressed: () => Navigator.pop(context),
             style: primaryStyle,
@@ -1032,11 +795,11 @@ class _PoliciesPage extends StatelessWidget {
                     ),
                     (
                       '你主动使用的联网功能',
-                      '应用默认离线运行。仅在你主动触发以下功能时才会访问对应地址：\n• 卡片中你自己添加的外部链接或远程图片；\n• WebDAV：仅在你主动配置并触发连接、备份、恢复，或自行开启增量同步开关时访问你填写的服务器；支持可选端到端加密（E2EE），连接密码与加密口令经系统密钥库加密保存于本机，不随备份导出；\n• 自托管更新源：默认留空且不联网，仅在你自行填写更新源并主动点击“检查更新”或下载安装包时访问你填写的地址。',
+                      '应用默认离线运行。仅在你主动触发以下功能时才会访问对应地址：\n• 卡片中你自己添加的外部链接或远程图片；\n• WebDAV：仅在你主动配置并触发连接、备份、恢复，或自行开启增量同步开关时访问你填写的服务器；支持可选端到端加密（E2EE），连接密码与加密口令经系统密钥库加密保存于本机，不随备份导出；\n• 应用内更新：仅在你主动点击“检查更新”或下载安装包时，访问 GitHub Releases（coffe01-10/Mecard）获取最新版本与安装包。',
                     ),
                     (
                       '系统权限与最小化原则',
-                      '所有系统权限均在对应功能触发时按需申请，拒绝不影响其余功能使用：\n• 麦克风权限（录音）：仅在你主动使用编辑页“录音制卡”时申请，录音文件仅保存在本机媒体库，不上传云端；\n• 通知权限：仅在你主动开启本地学习提醒时申请，用于在本地按计划发送每日提醒；\n• 安装应用权限：仅在你主动下载自托管更新包准备安装时按系统引导授权；\n• 语音合成（TTS）：朗读卡片调用本机或浏览器提供的语音服务，是否离线取决于你所选的系统音色。',
+                      '所有系统权限均在对应功能触发时按需申请，拒绝不影响其余功能使用：\n• 麦克风权限（录音）：仅在你主动使用编辑页“录音制卡”时申请，录音文件仅保存在本机媒体库，不上传云端；\n• 通知权限：仅在你主动开启本地学习提醒时申请，用于在本地按计划发送每日提醒；\n• 安装应用权限：仅在你主动下载更新安装包准备安装时按系统引导授权；\n• 语音合成（TTS）：朗读卡片调用本机或浏览器提供的语音服务，是否离线取决于你所选的系统音色。',
                     ),
                     (
                       '备份与反馈',

@@ -5,10 +5,9 @@
 > [!NOTE]
 > 本文档说明通过编译期限定单一 GitHub 仓库 Releases 的受限清单格式。如果你使用自有服务器、VPS 或 NAS 托管 `latest.json` 与分架构 APK，请优先阅读 [自托管更新发布指南](self_hosted_updates.md)。
 
-默认构建不配置在线更新清单，关于页里的“检查更新”会提示此构建尚未配置更新源。若要启用 GitHub Releases 受限清单检查，构建时可同时传入：
+默认构建内置官方 GitHub Releases 清单地址（`https://github.com/coffe01-10/Mecard/releases/latest/download/latest.json`），仅在用户主动点击「关于 → 检查更新」时请求。若要覆盖或禁用清单地址，构建时可传入：
 
-- `--dart-define=MECARD_UPDATE_URL=<清单的 HTTPS 地址>`
-- `--dart-define=MECARD_UPDATE_REPOSITORY=owner/repo`
+- `--dart-define=MECARD_UPDATE_URL=<清单的 HTTPS 地址>`（传空字符串可禁用在线检查）
 
 ---
 

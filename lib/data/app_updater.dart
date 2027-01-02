@@ -10,9 +10,16 @@ import 'app_updater_stub.dart'
     if (dart.library.io) 'app_updater_io.dart'
     as updater_io;
 
-/// 编译期可通过 `--dart-define=MECARD_UPDATE_URL=https://你的域名/mecard/latest.json`
-/// 内置默认更新清单地址；留空时默认离线不联网，直到用户在设置中填入更新源。
-const defaultUpdateManifestUrl = String.fromEnvironment('MECARD_UPDATE_URL');
+/// GitHub Releases 官方更新清单地址。
+const githubReleaseManifestUrl =
+    'https://github.com/coffe01-10/Mecard/releases/latest/download/latest.json';
+
+/// 默认内置 GitHub Releases 更新清单地址；编译期仍可通过
+/// `--dart-define=MECARD_UPDATE_URL=...` 覆盖。
+const defaultUpdateManifestUrl = String.fromEnvironment(
+  'MECARD_UPDATE_URL',
+  defaultValue: githubReleaseManifestUrl,
+);
 
 /// 单个架构对应的安装包信息。
 class UpdateArtifact {
@@ -216,7 +223,7 @@ UpdateArtifact? pickUpdateArtifact(UpdateManifest manifest, List<String> abis) {
   return null;
 }
 
-/// 应用内更新服务，支持自有服务器 / VPS / NAS 静态目录托管与 Android 原生安装。
+/// 应用内更新服务，支持 GitHub Releases 清单检查、校验与 Android 原生安装。
 class AppUpdateService {
   AppUpdateService({
     http.Client Function()? clientFactory,
@@ -302,16 +309,12 @@ class AppUpdateService {
     await _channel.invokeMethod<void>('installApk', {'path': apkPath});
   }
 
-  /// 获取生效的更新源地址（用户配置优先，其次编译期默认地址）。
-  static String effectiveUrl(String configuredUrl) {
-    final custom = configuredUrl.trim();
-    if (custom.isNotEmpty) return custom;
-    return defaultUpdateManifestUrl.trim();
-  }
+  /// 获取生效的更新源地址（固定使用内置 GitHub Releases 清单或编译期覆盖地址）。
+  static String effectiveUrl() => defaultUpdateManifestUrl.trim();
 
   /// 拉取并解析远程 `latest.json`，比对版本并匹配当前设备架构的安装包。
-  Future<UpdateCheckResult> check(String rawUrl) async {
-    final uri = normalizeUpdateManifestUri(rawUrl);
+  Future<UpdateCheckResult> check([String? rawUrl]) async {
+    final uri = normalizeUpdateManifestUri(rawUrl ?? effectiveUrl());
     final client = _clientFactory();
     try {
       final response = await client

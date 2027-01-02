@@ -13,7 +13,11 @@ import 'package:mecard/data/database.dart';
 import 'package:mecard/ui/app.dart';
 
 void main() {
-  test('更新源目录自动补全 latest.json 并解析相对 APK 路径与架构匹配', () {
+  test('更新源默认指向 GitHub Releases 且目录自动补全、相对 APK 路径与架构匹配正确', () {
+    expect(
+      AppUpdateService.effectiveUrl(),
+      'https://github.com/coffe01-10/Mecard/releases/latest/download/latest.json',
+    );
     expect(
       normalizeUpdateManifestUri('https://nas.example.com/mecard').toString(),
       'https://nas.example.com/mecard/latest.json',
@@ -23,72 +27,79 @@ void main() {
       'http://192.168.1.10:8080/latest.json',
     );
     expect(
-      normalizeUpdateManifestUri('https://nas.example.com/mecard/custom.json')
-          .toString(),
-      'https://nas.example.com/mecard/custom.json',
+      normalizeUpdateManifestUri(
+        'https://github.com/coffe01-10/Mecard/releases/latest/download/latest.json',
+      ).toString(),
+      'https://github.com/coffe01-10/Mecard/releases/latest/download/latest.json',
     );
     expect(
       () => normalizeUpdateManifestUri('ftp://nas.example.com/mecard'),
       throwsFormatException,
     );
 
-    final manifestUri = Uri.parse('https://nas.example.com/mecard/latest.json');
+    final manifestUri = Uri.parse(
+      'https://github.com/coffe01-10/Mecard/releases/latest/download/latest.json',
+    );
     final manifest = UpdateManifest.fromJson({
-      'version': '1.0.12',
-      'displayVersion': '1.12',
-      'build': 13,
-      'notes': '修复液态玻璃边框',
+      'version': '1.0.25',
+      'displayVersion': '1.25',
+      'build': 26,
+      'notes': '同步发布 Android 与 iOS 1.0.25',
       'downloads': {
         'arm64-v8a': {
-          'url': 'mecard-1.0.12-arm64-v8a.apk',
+          'url': 'mecard-1.0.25-arm64-v8a.apk',
           'sha256': 'abc123',
-          'size': 26000000,
+          'size': 30561202,
         },
-        'armeabi-v7a': 'mecard-1.0.12-armeabi-v7a.apk',
+        'armeabi-v7a': 'mecard-1.0.25-armeabi-v7a.apk',
       },
     }, manifestUri);
 
     expect(
       pickUpdateArtifact(manifest, const ['arm64-v8a', 'armeabi-v7a'])?.url,
-      Uri.parse('https://nas.example.com/mecard/mecard-1.0.12-arm64-v8a.apk'),
+      Uri.parse(
+        'https://github.com/coffe01-10/Mecard/releases/latest/download/mecard-1.0.25-arm64-v8a.apk',
+      ),
     );
     expect(
       pickUpdateArtifact(manifest, const ['armeabi-v7a'])?.url,
-      Uri.parse('https://nas.example.com/mecard/mecard-1.0.12-armeabi-v7a.apk'),
+      Uri.parse(
+        'https://github.com/coffe01-10/Mecard/releases/latest/download/mecard-1.0.25-armeabi-v7a.apk',
+      ),
     );
     final armOnly = UpdateManifest.fromJson({
-      'version': '1.0.12',
+      'version': '1.0.25',
       'downloads': {'arm64-v8a': 'arm64.apk'},
     }, manifestUri);
     expect(pickUpdateArtifact(armOnly, const ['x86_64']), isNull);
     expect(pickUpdateArtifact(armOnly, const ['arm64-v8a'])?.abi, 'arm64-v8a');
     expect(pickUpdateArtifact(armOnly, const [])?.abi, 'arm64-v8a');
     final universal = UpdateManifest.fromJson({
-      'version': '1.0.12',
+      'version': '1.0.25',
       'downloads': {'universal': 'universal.apk', 'arm64-v8a': 'arm64.apk'},
     }, manifestUri);
     expect(pickUpdateArtifact(universal, const ['x86_64'])?.abi, 'universal');
     expect(
       isRemoteVersionNewer(
-        currentVersion: '1.0.11',
-        currentBuild: 12,
-        remoteVersion: '1.0.11',
-        remoteBuild: 13,
+        currentVersion: '1.0.24',
+        currentBuild: 25,
+        remoteVersion: '1.0.24',
+        remoteBuild: 26,
       ),
       isTrue,
     );
     expect(
       isRemoteVersionNewer(
-        currentVersion: '1.0.11',
-        currentBuild: 12,
-        remoteVersion: '1.0.11',
-        remoteBuild: 12,
+        currentVersion: '1.0.24',
+        currentBuild: 25,
+        remoteVersion: '1.0.24',
+        remoteBuild: 25,
       ),
       isFalse,
     );
   });
 
-  testWidgets('关于页支持配置自托管更新源、检查更新、应用内下载与拉起安装', (tester) async {
+  testWidgets('关于页移除更新源配置入口并固定从 GitHub 源检查更新、下载与拉起安装', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -104,8 +115,8 @@ void main() {
     addTearDown(() => AppUpdateService.instance = previous);
     AppUpdateService.instance = AppUpdateService(
       inAppInstallSupported: true,
-      currentVersion: '1.0.11',
-      currentBuild: 12,
+      currentVersion: '1.0.24',
+      currentBuild: 25,
       deviceAbis: () async => const ['arm64-v8a', 'armeabi-v7a'],
       canInstallPackages: () async => installPermissionGranted,
       openInstallPermissionSettings: () async {
@@ -123,6 +134,10 @@ void main() {
             onProgress,
             isCancelled,
           }) async {
+            expect(
+              uri.toString(),
+              'https://github.com/coffe01-10/Mecard/releases/latest/download/mecard-1.0.25-arm64-v8a.apk',
+            );
             expect(expectedSha256, digest);
             onProgress?.call(payload.length ~/ 2, payload.length);
             onProgress?.call(payload.length, payload.length);
@@ -131,17 +146,17 @@ void main() {
       clientFactory: () => MockClient((request) async {
         expect(
           request.url.toString(),
-          'https://nas.example.com/mecard/latest.json',
+          'https://github.com/coffe01-10/Mecard/releases/latest/download/latest.json',
         );
         return http.Response(
           jsonEncode({
-            'version': '1.0.12',
-            'displayVersion': '1.12',
-            'build': 13,
-            'notes': '支持自有服务器应用内更新',
+            'version': '1.0.25',
+            'displayVersion': '1.25',
+            'build': 26,
+            'notes': '支持 GitHub Releases 应用内更新',
             'downloads': {
               'arm64-v8a': {
-                'url': 'mecard-1.0.12-arm64-v8a.apk',
+                'url': 'mecard-1.0.25-arm64-v8a.apk',
                 'sha256': digest,
                 'size': payload.length,
               },
@@ -156,6 +171,10 @@ void main() {
     final db = AppDatabase(NativeDatabase.memory());
     final store = AppStore(db, loadOfficialDecks: false);
     await store.initialize(legacy: {});
+    // 即使旧数据残留过自定义源地址，检查更新仍应固定使用 GitHub 官方更新源。
+    store.updatePreferences(
+      (p) => p.updateManifestUrl = 'http://1.15.121.33/mecard',
+    );
     addTearDown(() async {
       store.dispose();
       await db.close();
@@ -170,42 +189,15 @@ void main() {
     await tester.tap(find.text('关于'));
     await tester.pumpAndSettle();
 
-    expect(find.text('未配置（离线模式）'), findsOneWidget);
-    final updateSourceRow = tester.getRect(
-      find.ancestor(of: find.text('更新源'), matching: find.byType(ListTile)),
-    );
-    final policiesRow = tester.getRect(
-      find.ancestor(of: find.text('协议与政策'), matching: find.byType(ListTile)),
-    );
-    expect(
-      updateSourceRow.height,
-      moreOrLessEquals(policiesRow.height, epsilon: 1.0),
-      reason: '更新源条目应与同卡片内其他单行条目高度一致',
-    );
-    await tester.tap(find.text('更新源'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(EditableText),
-      'https://nas.example.com/mecard',
-    );
-    await tester.tap(find.widgetWithText(FilledButton, '保存'));
-    await tester.pumpAndSettle();
-    expect(find.text('nas.example.com'), findsOneWidget);
-    expect(
-      store.preferences.updateManifestUrl,
-      'https://nas.example.com/mecard',
-    );
-    final savedJson = await store.setting('preferences');
-    expect(
-      savedJson,
-      contains('https://nas.example.com/mecard'),
-      reason: '保存更新源后必须持久化写入 SQLite',
-    );
+    expect(find.text('更新源'), findsNothing);
+    expect(find.text('未配置（离线模式）'), findsNothing);
+    expect(find.text('协议与政策'), findsOneWidget);
+    expect(find.text('开源许可'), findsOneWidget);
 
     await tester.tap(find.text('检查更新'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('发现新版本 v1.12'), findsOneWidget);
-    expect(find.text('支持自有服务器应用内更新'), findsOneWidget);
+    expect(find.textContaining('发现新版本 v1.25'), findsOneWidget);
+    expect(find.text('支持 GitHub Releases 应用内更新'), findsOneWidget);
 
     await tester.tap(find.text('下载并安装'));
     await tester.pumpAndSettle();
@@ -216,7 +208,7 @@ void main() {
 
     await tester.tap(find.text('立即安装'));
     await tester.pumpAndSettle();
-    expect(installedPath, endsWith('mecard-1.0.12-arm64-v8a.apk'));
+    expect(installedPath, endsWith('mecard-1.0.25-arm64-v8a.apk'));
     expect(tester.takeException(), isNull);
   });
 }

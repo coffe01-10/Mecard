@@ -5,7 +5,7 @@
 Mecard 支持通过任意静态目录托管 `latest.json` 与分架构 APK，在 Android 客户端内完成版本检查、流式下载、**文件长度 + SHA-256 双重完整性校验**与系统安装器拉起，无需依赖第三方应用商店或 GitHub。
 
 > [!NOTE]
-> 默认离线构建不内置任何更新地址，不会主动联网。本文档面向自托管静态服务器 / VPS / NAS 的发布流程；如使用早期受限 GitHub Releases 清单模式，请参见 [docs/UPDATES.md](UPDATES.md)。
+> 默认构建内置官方 GitHub Releases 更新源（`https://github.com/coffe01-10/Mecard/releases/latest/download/latest.json`），客户端仅在用户主动点击“检查更新”时联网检查，无客户端自定义更新源入口。如自部署或打包自有镜像，可在编译期通过 `-UpdateUrl` / `MECARD_UPDATE_URL` 覆盖清单地址。
 
 ---
 
@@ -45,10 +45,10 @@ Mecard 支持通过任意静态目录托管 `latest.json` 与分架构 APK，在
 
 ---
 
-## 4. 在客户端配置更新源与校验流程
+## 4. 在客户端检查更新与校验流程
 
-- 如果构建时传入了 `-UpdateUrl`（即编译期注入 `MECARD_UPDATE_URL`），安装后打开 **「设置 → 关于 → 检查更新」** 即可直接使用；
-- 也可以随时在 **「设置 → 关于 → 更新源」** 填写你的目录地址（如 `https://your-domain.com/mecard` 或完整 `https://your-domain.com/mecard/latest.json`）。留空且未内置默认地址时，应用保持纯离线、不发起网络请求。
+- 默认构建已内置 GitHub Releases 更新源，安装后打开 **「设置 → 关于 → 检查更新」** 即可检查版本、下载并校验安装；
+- 若需指向自托管服务器、VPS 或 NAS，可在打包或构建时通过 `-UpdateUrl`（即编译期注入 `MECARD_UPDATE_URL`）指定地址（支持目录或完整 `latest.json`）；若需纯离线禁用检查，构建时传入空字符串 `--dart-define=MECARD_UPDATE_URL=`。
 
 客户端下载更新时的完整性保障流程：
 

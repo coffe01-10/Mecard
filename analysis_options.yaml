@@ -10,6 +10,7 @@ analyzer:
     - web/**
     - windows/**
     - linux/**
+    - ios/**
   errors:
     # 将高危并发与资源泄漏规则提升为 warning，避免静默遗漏。
     cancel_subscriptions: warning
